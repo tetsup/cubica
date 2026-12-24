@@ -1,0 +1,10 @@
+{
+  "name": "cubica",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test $(find src test -name '*.test.ts' -print)",
+    "typecheck": "tsc --noEmit"
+  }
+}
