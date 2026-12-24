@@ -5,7 +5,8 @@ export class ObjectDefinition {
   readonly rig: Rig;
 
   constructor(id: string, rig: Rig) {
-    if (!id.trim()) throw new TypeError("Object definition ID must not be empty");
+    if (!id.trim())
+      throw new TypeError("Object definition ID must not be empty");
     this.id = id;
     this.rig = rig;
   }

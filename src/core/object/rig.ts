@@ -48,11 +48,15 @@ export class Rig {
 
   getChildren(partId: string): Part[] {
     this.requirePart(partId);
-    return [...this.parts.values()].filter((part) => this.parents.get(part.id) === partId);
+    return [...this.parts.values()].filter(
+      (part) => this.parents.get(part.id) === partId,
+    );
   }
 
   get roots(): Part[] {
-    return [...this.parts.values()].filter((part) => this.parents.get(part.id) === null);
+    return [...this.parts.values()].filter(
+      (part) => this.parents.get(part.id) === null,
+    );
   }
 
   get size(): number {

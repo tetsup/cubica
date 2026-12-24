@@ -1,4 +1,9 @@
-import { copyTransform, identityTransform, type Transform, validateTransform } from "../math/transform.ts";
+import {
+  copyTransform,
+  identityTransform,
+  type Transform,
+  validateTransform,
+} from "../math/transform.ts";
 import { ObjectDefinition } from "./object-definition.ts";
 
 export class ObjectInstance {

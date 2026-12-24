@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { VoxelAssembly } from "./voxel-assembly.ts";
 import { VoxelGridPlacement } from "./voxel-grid-placement.ts";
 import { VoxelGrid } from "./voxel-grid.ts";
@@ -28,7 +28,10 @@ test("VoxelGridPlacement copies transforms at its boundary", () => {
     rotation: { x: 0, y: 0, z: 0, w: 1 },
     scale: { x: 1, y: 1, z: 1 },
   };
-  const placement = new VoxelGridPlacement(new VoxelGrid({ x: 1, y: 1, z: 1 }), transform);
+  const placement = new VoxelGridPlacement(
+    new VoxelGrid({ x: 1, y: 1, z: 1 }),
+    transform,
+  );
   transform.position.x = 99;
   assert.equal(placement.transform.position.x, 1);
 });

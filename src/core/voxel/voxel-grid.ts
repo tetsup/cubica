@@ -17,7 +17,9 @@ export class VoxelGrid {
     const volume = size.x * size.y * size.z;
 
     if (voxels && voxels.length !== volume) {
-      throw new RangeError(`Expected ${volume} voxel values, received ${voxels.length}`);
+      throw new RangeError(
+        `Expected ${volume} voxel values, received ${voxels.length}`,
+      );
     }
 
     this.size = { ...size };
@@ -33,7 +35,11 @@ export class VoxelGrid {
   }
 
   set(x: number, y: number, z: number, materialId: MaterialId): void {
-    if (!Number.isInteger(materialId) || materialId < 0 || materialId > 0xffff) {
+    if (
+      !Number.isInteger(materialId) ||
+      materialId < 0 ||
+      materialId > 0xffff
+    ) {
       throw new RangeError("Material ID must be an unsigned 16-bit integer");
     }
 
@@ -45,7 +51,11 @@ export class VoxelGrid {
   }
 
   fill(materialId: MaterialId): void {
-    if (!Number.isInteger(materialId) || materialId < 0 || materialId > 0xffff) {
+    if (
+      !Number.isInteger(materialId) ||
+      materialId < 0 ||
+      materialId > 0xffff
+    ) {
       throw new RangeError("Material ID must be an unsigned 16-bit integer");
     }
 
@@ -71,7 +81,9 @@ export class VoxelGrid {
       y >= this.size.y ||
       z >= this.size.z
     ) {
-      throw new RangeError(`Voxel coordinate out of bounds: (${x}, ${y}, ${z})`);
+      throw new RangeError(
+        `Voxel coordinate out of bounds: (${x}, ${y}, ${z})`,
+      );
     }
 
     return x + this.size.x * (y + this.size.y * z);
@@ -80,7 +92,9 @@ export class VoxelGrid {
   private validateSize(size: GridSize): void {
     const dimensions = [size.x, size.y, size.z];
     if (
-      !dimensions.every((dimension) => Number.isSafeInteger(dimension) && dimension > 0)
+      !dimensions.every(
+        (dimension) => Number.isSafeInteger(dimension) && dimension > 0,
+      )
     ) {
       throw new RangeError("Grid dimensions must be positive safe integers");
     }

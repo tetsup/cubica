@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { Part } from "./part.ts";
 import { Rig } from "./rig.ts";
 import { VoxelAssembly } from "../voxel/voxel-assembly.ts";
