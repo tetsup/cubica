@@ -1,0 +1,6 @@
+version: 1
+kind: voxel-grid
+size: [16, 16, 16]
+boxes:
+  - { from: [0, 0, 2], to: [2, 10, 14], material: 6 }
+  - { from: [0, 5, 6], to: [2, 8, 11], material: 0 }

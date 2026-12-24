@@ -1,0 +1,32 @@
+import { http, HttpResponse } from "msw";
+
+const scenes = import.meta.glob<string>("./scenes/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+const assets = import.meta.glob<string>("./assets/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+
+function yamlResponse(content: string | undefined, path: string): Response {
+  if (content === undefined) {
+    return HttpResponse.text(`Not found: ${path}`, { status: 404 });
+  }
+  return HttpResponse.text(content, {
+    headers: { "Content-Type": "application/yaml; charset=utf-8" },
+  });
+}
+
+export const handlers = [
+  http.get("*/api/scenes/:sceneId", ({ params }) => {
+    const key = `./scenes/${String(params.sceneId)}.yaml`;
+    return yamlResponse(scenes[key], key);
+  }),
+  http.get("*/api/assets/:assetId", ({ params }) => {
+    const key = `./assets/${String(params.assetId)}.yaml`;
+    return yamlResponse(assets[key], key);
+  }),
+];

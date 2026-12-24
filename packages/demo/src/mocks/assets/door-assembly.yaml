@@ -1,0 +1,6 @@
+version: 1
+kind: voxel-assembly
+placements:
+  - asset: ./door
+    transform:
+      position: [0, 0, 0]
