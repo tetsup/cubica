@@ -1,8 +1,22 @@
 # Cubica Demo
 
-The demo is a standalone Vite application in the pnpm workspace. It owns the
-browser-facing HTML shell and static YAML assets; it will become the integration
-point for the engine and editor-facing interactions.
+The demo is a browser-based voxel scene built with the workspace engine and
+Three.js renderer. It loads `public/assets/scenes/starter-scene.yaml`, creates
+16 × 16 × 16 `VoxelGrid` assets, combines building components with
+`VoxelAssembly`, and renders the resulting meshes in an interactive viewport.
+
+## Scene contents
+
+- A 3 × 3 field of terrain chunks with varied grass, dirt, and stone layers.
+- A winding sand path, trees, and a small group of buildings.
+- Cottage, workshop, and watchtower structures. Walls, foundations, roofs,
+  windows, doors, and other details are assembled from independent voxel grids.
+- A shared material palette for grass, dirt, stone, timber, planks, brick,
+  slate, glass, leaves, and sand.
+
+The YAML scene asset selects terrain settings and building placements. The demo
+currently owns the procedural voxel asset definitions; this file is a small
+scene configuration, not yet a general-purpose serialized engine format.
 
 ## Development
 
@@ -12,10 +26,8 @@ From the repository root:
 - `pnpm --filter @cubica/demo build` — type-check and build the static site.
 - `pnpm --filter @cubica/demo preview` — preview the production build.
 
-YAML files under `public/assets` are copied unchanged to the build output. The
-starter scene is a placeholder asset, not yet a validated engine scene schema.
-The viewport is currently a static mount-point shell and does not import or run
-the engine.
+Drag to orbit, use the wheel to zoom, and right-drag to pan. The toolbar resets
+the camera or toggles wireframe rendering.
 
 ## GitHub Pages
 

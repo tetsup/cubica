@@ -3,91 +3,82 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Cubica voxel sandbox engine demo environment"
-    />
+    <meta name="description" content="Cubica voxel sandbox engine demo" />
     <meta name="theme-color" content="#171a21" />
-    <title>Cubica Demo</title>
+    <title>Cubica — Meadow Village</title>
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="./" aria-label="Cubica Demo home">
           <span class="brand-mark" aria-hidden="true">C</span>
-          <span>Cubica <span class="brand-muted">/ Demo</span></span>
+          <span>Cubica <span class="brand-muted">/ Sandbox</span></span>
         </a>
         <div class="topbar-status">
-          <span class="status-dot" aria-hidden="true"></span>
-          Engine not connected
+          <span class="status-dot" aria-hidden="true"></span
+          ><span id="engine-status">Loading scene…</span>
         </div>
       </header>
-
       <main class="workspace">
         <aside class="asset-panel" aria-label="Scene assets">
           <div class="panel-heading">
             <span class="eyebrow">PROJECT</span>
-            <h1>Scene assets</h1>
+            <h1>Meadow Village</h1>
+            <p>A tiny voxel settlement</p>
           </div>
-          <section class="asset-section" aria-labelledby="scene-assets-title">
-            <h2 id="scene-assets-title">SCENES</h2>
-            <button class="asset-item" type="button" aria-current="true">
-              <span class="file-icon" aria-hidden="true">Y</span>
-              <span>
-                <strong>starter-scene.yaml</strong>
-                <small>assets / scenes</small>
-              </span>
-            </button>
+          <section class="asset-section">
+            <h2>SCENE ASSETS</h2>
+            <div class="asset-item">
+              <span class="file-icon">Y</span
+              ><span
+                ><strong>starter-scene.yaml</strong
+                ><small>assets / scenes</small></span
+              >
+            </div>
+          </section>
+          <section class="asset-section palette-section">
+            <h2>VOXEL PALETTE</h2>
+            <div id="palette" class="palette"></div>
           </section>
           <div class="panel-note">
-            <span class="note-icon" aria-hidden="true">i</span>
-            YAML assets are served as static files. Scene loading will be added
-            when the engine integration is ready.
+            Every reusable building component and terrain chunk is built from a
+            16 × 16 × 16 VoxelGrid.
           </div>
         </aside>
-
-        <section class="editor-area" aria-label="Demo workspace">
+        <section class="editor-area" aria-label="Voxel world">
           <div class="toolbar">
             <div class="breadcrumb">
-              <span>Workspace</span>
-              <span class="breadcrumb-separator">/</span>
-              <strong>Starter scene</strong>
+              <span>World</span><span class="breadcrumb-separator">/</span
+              ><strong id="scene-name">Meadow Village</strong>
             </div>
             <div class="toolbar-actions">
-              <button class="tool-button" type="button" disabled>Reset</button>
-              <button class="tool-button primary" type="button" disabled>
-                Run scene
+              <button class="tool-button" id="reset-camera" type="button">
+                Reset view</button
+              ><button
+                class="tool-button primary"
+                id="toggle-wireframe"
+                type="button"
+              >
+                Wireframe
               </button>
             </div>
           </div>
-
-          <div class="viewport-frame">
-            <div class="viewport-grid" aria-hidden="true"></div>
-            <div class="viewport-message">
-              <div class="cube-mark" aria-hidden="true">
-                <span></span><span></span><span></span>
-              </div>
-              <p class="eyebrow">3D VIEWPORT</p>
-              <h2>Demo workspace</h2>
-              <p>
-                The rendering surface is ready for the Cubica engine.
-                <br />
-                Engine integration is not available yet.
-              </p>
+          <div class="viewport-frame" id="viewport">
+            <div class="loading-message" id="loading-message">
+              Building voxel world…
             </div>
             <div class="viewport-footer">
-              <span>Perspective</span>
-              <span>—</span>
-              <span>Grid: pending</span>
+              <span>Orbit: drag</span><span>Zoom: wheel</span
+              ><span>Pan: right-drag</span>
             </div>
           </div>
           <footer class="statusbar">
-            <span>●&nbsp; Static shell</span>
-            <span>Scene: starter-scene.yaml</span>
+            <span id="world-status">Preparing voxel assets</span
+            ><span>16³ grid assets · Greedy meshing · Three.js</span>
           </footer>
         </section>
       </main>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>
