@@ -1,0 +1,22 @@
+{
+  "name": "cubica-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "pnpm --recursive --if-present test",
+    "test:watch": "pnpm --filter @cubica/engine test:watch",
+    "typecheck": "pnpm --recursive --if-present typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "demo:dev": "pnpm --filter @cubica/demo dev",
+    "demo:build": "pnpm --filter @cubica/demo build",
+    "demo:preview": "pnpm --filter @cubica/demo preview"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.33.0"
+}
