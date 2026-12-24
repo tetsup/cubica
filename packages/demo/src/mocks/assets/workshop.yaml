@@ -1,0 +1,45 @@
+version: 1
+kind: voxel-assembly
+placements:
+  - asset: ./foundation
+    transform:
+      position: [0, 0, 0]
+  - asset: ./wall-front-brick
+    transform:
+      position: [0, 2, 0]
+  - asset: ./wall-back-brick
+    transform:
+      position: [0, 2, 0]
+  - asset: ./wall-side-window-brick
+    transform:
+      position: [0, 2, 0]
+  - asset: ./wall-side-window-brick
+    transform:
+      position: [14, 2, 0]
+  - asset: ./door-assembly
+    transform:
+      position: [6, 2, -0.5]
+  - asset: ./window-front
+    transform:
+      position: [3, 7, -0.5]
+  - asset: ./window-front
+    transform:
+      position: [10, 7, -0.5]
+  - asset: ./window-side
+    transform:
+      position: [-0.5, 7, 5.5]
+  - asset: ./window-side
+    transform:
+      position: [14.5, 7, 5.5]
+  - asset: ./roof
+    transform:
+      position: [0, 12, 0]
+  - asset: ./chimney
+    transform:
+      position: [0, 12, 10]
+  - asset: ./awning
+    transform:
+      position: [0, 8, -5]
+  - asset: ./awning-post
+    transform:
+      position: [0, 0, -5]

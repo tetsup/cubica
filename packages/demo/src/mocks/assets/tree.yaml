@@ -1,0 +1,9 @@
+version: 1
+kind: voxel-assembly
+placements:
+  - asset: ./tree-trunk
+    transform:
+      position: [0, 0, 0]
+  - asset: ./tree-crown
+    transform:
+      position: [0, 0, 0]
