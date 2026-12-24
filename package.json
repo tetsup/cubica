@@ -7,7 +7,10 @@
     "test:watch": "pnpm --filter @cubica/engine test:watch",
     "typecheck": "pnpm --recursive --if-present typecheck",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "demo:dev": "pnpm --filter @cubica/demo dev",
+    "demo:build": "pnpm --filter @cubica/demo build",
+    "demo:preview": "pnpm --filter @cubica/demo preview"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

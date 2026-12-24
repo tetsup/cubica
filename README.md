@@ -7,6 +7,7 @@ tested, and versioned as separate packages within one repository.
 
 - `packages/engine` — engine domain model and runtime functionality.
 - `packages/editor` — editor package; depends on the engine through `workspace:*`.
+- `packages/demo` — browser demo shell, static YAML scene assets, and GitHub Pages build.
 
 ## Development
 
@@ -17,3 +18,5 @@ Run these commands from the repository root:
 - `pnpm typecheck` — type-check all packages that define a typecheck script.
 - `pnpm format` — format the repository with Prettier.
 - `pnpm format:check` — verify formatting.
+- `pnpm demo:dev` — start the demo app locally.
+- `pnpm demo:build` — type-check and build the demo app.

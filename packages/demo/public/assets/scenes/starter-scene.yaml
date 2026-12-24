@@ -1,0 +1,7 @@
+# Starter scene asset. This file is served as a static asset by the demo app.
+# The schema will be aligned with the engine when scene loading is implemented.
+version: 1
+scene:
+  name: Starter scene
+  description: Empty scene reserved for the first interactive Cubica demo.
+  objects: []
