@@ -1,3 +1,6 @@
+import { buildVoxelGrid } from "./voxel-grid-builder.ts";
+import type { VoxelMesh } from "./voxel-mesh.ts";
+
 export interface GridSize {
   readonly x: number;
   readonly y: number;
@@ -24,6 +27,10 @@ export class VoxelGrid {
 
     this.size = { ...size };
     this.voxels = voxels ? new Uint16Array(voxels) : new Uint16Array(volume);
+  }
+
+  build(): VoxelMesh {
+    return buildVoxelGrid(this);
   }
 
   get revision(): number {

@@ -7,6 +7,7 @@ tested, and versioned as separate packages within one repository.
 
 - `packages/engine` — engine domain model and runtime functionality.
 - `packages/editor` — editor package; depends on the engine through `workspace:*`.
+- `packages/renderer` — Three.js adapter for rendering built voxel meshes.
 - `packages/demo` — browser demo shell, static YAML scene assets, and GitHub Pages build.
 
 ## Development
