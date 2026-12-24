@@ -1,12 +1,11 @@
 {
-  "name": "cubica",
+  "name": "cubica-workspace",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "scripts": {
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "test": "pnpm --recursive --if-present test",
+    "test:watch": "pnpm --filter @cubica/engine test:watch",
+    "typecheck": "pnpm --recursive --if-present typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
