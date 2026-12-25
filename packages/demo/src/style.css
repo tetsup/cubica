@@ -313,3 +313,50 @@ button {
     display: none;
   }
 }
+
+.movement-stick {
+  position: absolute;
+  z-index: 3;
+  bottom: 34px;
+  left: 28px;
+  display: none;
+  width: 132px;
+  height: 132px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #ffffff75;
+  border-radius: 50%;
+  background: #20242d55;
+  box-shadow: 0 3px 14px #0003;
+  touch-action: none;
+  user-select: none;
+}
+.movement-stick-knob {
+  width: 54px;
+  height: 54px;
+  border: 1px solid #ffffffa8;
+  border-radius: 50%;
+  background: #e7eaf0bb;
+  box-shadow: 0 2px 8px #0004;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .movement-stick {
+    display: flex;
+  }
+  .viewport-footer span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .movement-stick {
+    bottom: 28px;
+    left: 18px;
+    width: 124px;
+    height: 124px;
+  }
+  .movement-stick-knob {
+    width: 52px;
+    height: 52px;
+  }
+}
