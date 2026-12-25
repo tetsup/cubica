@@ -49,3 +49,19 @@ export function cameraRelativeMovement(
     z: 0,
   };
 }
+
+/** Maximum speed for the first-person camera to follow the character's facing direction. */
+export const FIRST_PERSON_TURN_RATE = Math.PI;
+
+/** Moves an angle toward its target along the shortest arc, with a per-frame limit. */
+export function approachAngle(
+  current: number,
+  target: number,
+  maxDelta: number,
+): number {
+  const difference = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current),
+  );
+  return current + Math.max(-maxDelta, Math.min(maxDelta, difference));
+}

@@ -9,10 +9,13 @@ import {
 import { createThreeMesh } from "@cubica/renderer";
 import {
   CHARACTER_MOVE_SPEED,
+  FIRST_PERSON_TURN_RATE,
+  approachAngle,
   cameraRelativeMovement,
   combineMovementInput,
 } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
+import { buildSceneCollisionWorld } from "./scene-collision.ts";
 
 const colors: Record<number, number> = {
   1: 0x78a957,
@@ -158,6 +161,8 @@ async function main(): Promise<void> {
       }
     }
   }
+
+  const collisionWorld = buildSceneCollisionWorld(loadedScene.space);
 
   const characterRoot = new THREE.Group();
   characterRoot.name = "player-character";
@@ -409,7 +414,7 @@ async function main(): Promise<void> {
 
   loading.remove();
   status.textContent = "Engine ready · MSW API";
-  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · keyboard / joystick to move`;
+  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · ${collisionWorld.blockCount} collision blocks`;
   const clock = new THREE.Clock();
   const movement = new THREE.Vector3();
   const animate = () => {
@@ -425,21 +430,26 @@ async function main(): Promise<void> {
       },
       joystickInput,
     );
-    const cameraForward = new THREE.Vector3();
-    if (cameraMode === "overview") {
-      cameraForward.set(0, 1, 0);
-    } else if (cameraMode === "first-person") {
-      cameraForward.copy(firstPersonForward());
-    } else {
-      camera.getWorldDirection(cameraForward);
-    }
+    const cameraForward = camera.getWorldDirection(new THREE.Vector3());
     const worldMovement = cameraRelativeMovement(input, cameraForward);
     movement.set(worldMovement.x, worldMovement.y, worldMovement.z);
     const inputStrength = movement.length();
     if (inputStrength > 0) movement.normalize();
     const previousPosition = characterRoot.position.clone();
-    const distance = CHARACTER_MOVE_SPEED * delta * inputStrength;
-    characterRoot.position.addScaledVector(movement, distance);
+    const requestedDistance = CHARACTER_MOVE_SPEED * delta * inputStrength;
+    const moveResult = collisionWorld.move(characterRoot.position, {
+      x: movement.x * requestedDistance,
+      y: movement.y * requestedDistance,
+    });
+    characterRoot.position.set(
+      moveResult.position.x,
+      moveResult.position.y,
+      moveResult.position.z,
+    );
+    const distance = Math.hypot(
+      characterRoot.position.x - previousPosition.x,
+      characterRoot.position.y - previousPosition.y,
+    );
     characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
     if (inputStrength > 0) {
       const horizontalMovementLength = Math.hypot(movement.x, movement.y);
@@ -453,11 +463,19 @@ async function main(): Promise<void> {
       camera.position.add(followDelta);
       controls.target.add(followDelta);
     } else if (cameraMode === "first-person") {
+      if (inputStrength > 0) {
+        const targetYaw = Math.atan2(movement.y, movement.x);
+        firstPersonYaw = approachAngle(
+          firstPersonYaw,
+          targetYaw,
+          FIRST_PERSON_TURN_RATE * delta,
+        );
+      }
       updateFirstPersonCamera();
     }
     const poses = animation.update(
       delta,
-      distance > 0 ? CHARACTER_MOVE_SPEED * inputStrength : 0,
+      distance > 0 ? distance / delta : 0,
       distance,
     );
     for (const [id, pose] of poses) {
