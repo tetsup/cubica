@@ -9,6 +9,7 @@ import {
 import { createThreeMesh } from "@cubica/renderer";
 import {
   CHARACTER_MOVE_SPEED,
+  cameraRelativeMovement,
   combineMovementInput,
 } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
@@ -172,6 +173,99 @@ async function main(): Promise<void> {
   originMarker.name = "world-origin-on-ground";
   scene.add(originMarker);
 
+  type CameraMode = "overview" | "third-person" | "first-person";
+  let cameraMode: CameraMode = "overview";
+  const cameraModeButtons =
+    document.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
+  const eyeOffset = new THREE.Vector3(0, 0, 1.65);
+  const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
+  let firstPersonYaw = Math.PI / 2;
+  let firstPersonPitch = 0;
+  let lookPointerId: number | undefined;
+  let previousLookX = 0;
+  let previousLookY = 0;
+
+  const firstPersonForward = () =>
+    new THREE.Vector3(
+      Math.cos(firstPersonPitch) * Math.cos(firstPersonYaw),
+      Math.cos(firstPersonPitch) * Math.sin(firstPersonYaw),
+      Math.sin(firstPersonPitch),
+    );
+  const updateFirstPersonCamera = () => {
+    camera.position.copy(characterRoot.position).add(eyeOffset);
+    camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
+    camera.lookAt(camera.position.clone().add(firstPersonForward()));
+  };
+  const setCameraMode = (mode: CameraMode) => {
+    cameraMode = mode;
+    lookPointerId = undefined;
+    for (const button of cameraModeButtons) {
+      const active = button.dataset.cameraMode === mode;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+
+    controls.enabled = mode !== "first-person";
+    controls.enableDamping = true;
+    controls.enablePan = mode === "overview";
+    if (mode === "overview") {
+      controls.minDistance = 18;
+      controls.maxDistance = 115;
+      camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
+      camera.position.set(...loadedScene.camera.position);
+      controls.target.set(...loadedScene.camera.target);
+      controls.update();
+    } else if (mode === "third-person") {
+      controls.minDistance = 2;
+      controls.maxDistance = 28;
+      controls.target
+        .copy(characterRoot.position)
+        .add(new THREE.Vector3(0, 0, 1));
+      camera.position.copy(characterRoot.position).add(thirdPersonOffset);
+      controls.update();
+    } else {
+      firstPersonYaw = characterRoot.rotation.z + Math.PI / 2;
+      firstPersonPitch = 0;
+      updateFirstPersonCamera();
+    }
+  };
+
+  for (const button of cameraModeButtons) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.cameraMode as CameraMode | undefined;
+      if (mode) setCameraMode(mode);
+    });
+  }
+
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    if (cameraMode !== "first-person" || lookPointerId !== undefined) return;
+    event.preventDefault();
+    lookPointerId = event.pointerId;
+    previousLookX = event.clientX;
+    previousLookY = event.clientY;
+    renderer.domElement.setPointerCapture(event.pointerId);
+  });
+  renderer.domElement.addEventListener("pointermove", (event) => {
+    if (cameraMode !== "first-person" || event.pointerId !== lookPointerId)
+      return;
+    const deltaX = event.clientX - previousLookX;
+    const deltaY = event.clientY - previousLookY;
+    previousLookX = event.clientX;
+    previousLookY = event.clientY;
+    firstPersonYaw -= deltaX * 0.003;
+    firstPersonPitch = THREE.MathUtils.clamp(
+      firstPersonPitch - deltaY * 0.003,
+      -Math.PI / 2 + 0.05,
+      Math.PI / 2 - 0.05,
+    );
+    updateFirstPersonCamera();
+  });
+  const stopLooking = (event: PointerEvent) => {
+    if (event.pointerId === lookPointerId) lookPointerId = undefined;
+  };
+  renderer.domElement.addEventListener("pointerup", stopLooking);
+  renderer.domElement.addEventListener("pointercancel", stopLooking);
+
   const nodeGroups = new Map<string, THREE.Group>();
   for (const node of characterDefinition.nodes) {
     const group = new THREE.Group();
@@ -284,12 +378,7 @@ async function main(): Promise<void> {
 
   document
     .querySelector<HTMLButtonElement>("#reset-camera")
-    ?.addEventListener("click", () => {
-      camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
-      camera.position.set(...loadedScene.camera.position);
-      controls.target.set(...loadedScene.camera.target);
-      controls.update();
-    });
+    ?.addEventListener("click", () => setCameraMode(cameraMode));
   let wireframe = false;
   document
     .querySelector<HTMLButtonElement>("#toggle-wireframe")
@@ -336,15 +425,35 @@ async function main(): Promise<void> {
       },
       joystickInput,
     );
-    movement.set(input.x, input.y, 0);
+    const cameraForward = new THREE.Vector3();
+    if (cameraMode === "overview") {
+      cameraForward.set(0, 1, 0);
+    } else if (cameraMode === "first-person") {
+      cameraForward.copy(firstPersonForward());
+    } else {
+      camera.getWorldDirection(cameraForward);
+    }
+    const worldMovement = cameraRelativeMovement(input, cameraForward);
+    movement.set(worldMovement.x, worldMovement.y, worldMovement.z);
     const inputStrength = movement.length();
     if (inputStrength > 0) movement.normalize();
+    const previousPosition = characterRoot.position.clone();
     const distance = CHARACTER_MOVE_SPEED * delta * inputStrength;
     characterRoot.position.addScaledVector(movement, distance);
     characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
     if (inputStrength > 0) {
-      characterRoot.rotation.z =
-        Math.atan2(movement.y, movement.x) - Math.PI / 2;
+      const horizontalMovementLength = Math.hypot(movement.x, movement.y);
+      if (horizontalMovementLength > 0.0001) {
+        characterRoot.rotation.z =
+          Math.atan2(movement.y, movement.x) - Math.PI / 2;
+      }
+    }
+    if (cameraMode === "third-person") {
+      const followDelta = characterRoot.position.clone().sub(previousPosition);
+      camera.position.add(followDelta);
+      controls.target.add(followDelta);
+    } else if (cameraMode === "first-person") {
+      updateFirstPersonCamera();
     }
     const poses = animation.update(
       delta,
@@ -360,7 +469,7 @@ async function main(): Promise<void> {
         THREE.MathUtils.degToRad(pose.rotation.z),
       );
     }
-    controls.update();
+    if (cameraMode !== "first-person") controls.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   };
