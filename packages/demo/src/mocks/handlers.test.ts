@@ -80,6 +80,10 @@ test("loads the complete village through the mocked HTTP API", async () => {
     scene.space.getObject("workshop")?.definition.rig.roots[0]?.assembly.size,
     18,
   );
+  for (const objectId of ["cottage", "workshop", "watchtower"]) {
+    const scale = scene.space.getObject(objectId)?.transform.scale;
+    assert.deepEqual(scale, { x: 0.5, y: 0.5, z: 0.5 });
+  }
 });
 
 test("loads the human character definition through the mocked HTTP API", async () => {
