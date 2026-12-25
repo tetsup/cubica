@@ -360,3 +360,19 @@ button {
     height: 52px;
   }
 }
+
+.character-coordinates {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 14px;
+  padding: 7px 10px;
+  border: 1px solid #ffffff70;
+  border-radius: 5px;
+  background: #20242dcc;
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
