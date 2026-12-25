@@ -31,26 +31,34 @@ test("uses a five-block-per-second full-input movement speed", () => {
 
 test("keeps overview movement aligned to world north", () => {
   assert.deepEqual(
-    cameraRelativeMovement({ x: 0, y: 1 }, { x: 0, y: 1, z: 0 }, false),
+    cameraRelativeMovement({ x: 0, y: 1 }, { x: 0, y: 1, z: 0 }),
     { x: 0, y: 1, z: 0 },
   );
 });
 
 test("moves forward relative to the camera's horizontal heading", () => {
   assert.deepEqual(
-    cameraRelativeMovement({ x: 0, y: 1 }, { x: 1, y: 0, z: 0 }, false),
+    cameraRelativeMovement({ x: 0, y: 1 }, { x: 1, y: 0, z: 0 }),
     { x: 1, y: 0, z: 0 },
   );
 });
 
-test("includes camera pitch in first-person forward movement", () => {
-  const diagonal = Math.SQRT1_2;
+test("keeps first-person movement on the XY plane when the camera is pitched", () => {
   const movement = cameraRelativeMovement(
     { x: 0, y: 1 },
-    { x: diagonal, y: 0, z: diagonal },
-    true,
+    { x: 0.6, y: 0.8, z: 0.6 },
   );
-  assert.ok(Math.abs(movement.x - diagonal) < 1e-12);
-  assert.equal(movement.y, 0);
-  assert.ok(Math.abs(movement.z - diagonal) < 1e-12);
+  assert.ok(Math.abs(movement.x - 0.6) < 1e-12);
+  assert.ok(Math.abs(movement.y - 0.8) < 1e-12);
+  assert.equal(movement.z, 0);
+});
+
+test("keeps lateral movement horizontal regardless of camera pitch", () => {
+  const movement = cameraRelativeMovement(
+    { x: 1, y: 0 },
+    { x: 0.6, y: 0.8, z: -0.6 },
+  );
+  assert.ok(Math.abs(movement.x - 0.8) < 1e-12);
+  assert.ok(Math.abs(movement.y + 0.6) < 1e-12);
+  assert.equal(movement.z, 0);
 });

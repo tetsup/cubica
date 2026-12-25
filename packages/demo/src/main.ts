@@ -433,11 +433,7 @@ async function main(): Promise<void> {
     } else {
       camera.getWorldDirection(cameraForward);
     }
-    const worldMovement = cameraRelativeMovement(
-      input,
-      cameraForward,
-      cameraMode === "first-person",
-    );
+    const worldMovement = cameraRelativeMovement(input, cameraForward);
     movement.set(worldMovement.x, worldMovement.y, worldMovement.z);
     const inputStrength = movement.length();
     if (inputStrength > 0) movement.normalize();
