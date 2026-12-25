@@ -9,6 +9,8 @@ import {
 import { createThreeMesh } from "@cubica/renderer";
 import {
   CHARACTER_MOVE_SPEED,
+  FIRST_PERSON_TURN_RATE,
+  approachAngle,
   cameraRelativeMovement,
   combineMovementInput,
 } from "./movement-input.ts";
@@ -425,14 +427,7 @@ async function main(): Promise<void> {
       },
       joystickInput,
     );
-    const cameraForward = new THREE.Vector3();
-    if (cameraMode === "overview") {
-      cameraForward.set(0, 1, 0);
-    } else if (cameraMode === "first-person") {
-      cameraForward.copy(firstPersonForward());
-    } else {
-      camera.getWorldDirection(cameraForward);
-    }
+    const cameraForward = camera.getWorldDirection(new THREE.Vector3());
     const worldMovement = cameraRelativeMovement(input, cameraForward);
     movement.set(worldMovement.x, worldMovement.y, worldMovement.z);
     const inputStrength = movement.length();
@@ -453,6 +448,14 @@ async function main(): Promise<void> {
       camera.position.add(followDelta);
       controls.target.add(followDelta);
     } else if (cameraMode === "first-person") {
+      if (inputStrength > 0) {
+        const targetYaw = Math.atan2(movement.y, movement.x);
+        firstPersonYaw = approachAngle(
+          firstPersonYaw,
+          targetYaw,
+          FIRST_PERSON_TURN_RATE * delta,
+        );
+      }
       updateFirstPersonCamera();
     }
     const poses = animation.update(
