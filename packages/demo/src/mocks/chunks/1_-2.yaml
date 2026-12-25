@@ -1,0 +1,25 @@
+version: 1
+kind: world-chunk
+coordinates:
+  - 1
+  - -2
+objects:
+  - id: terrain-2-2
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 32
+        - -48
+        - 0
+  - id: tree-3
+    asset: ../assets/tree
+    transform:
+      position:
+        - 42
+        - -39
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0
+        - 1

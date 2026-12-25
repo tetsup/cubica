@@ -4,6 +4,7 @@ import { ObjectInstance } from "../object/object-instance.ts";
 import { Part } from "../object/part.ts";
 import { Rig } from "../object/rig.ts";
 import { Space } from "../world/space.ts";
+import { Chunk } from "../world/chunk.ts";
 import {
   identityTransform,
   type Transform,
@@ -13,6 +14,7 @@ import { VoxelAssembly } from "../voxel/voxel-assembly.ts";
 import { VoxelGrid } from "../voxel/voxel-grid.ts";
 import { VoxelGridPlacement } from "../voxel/voxel-grid-placement.ts";
 
+/** Camera coordinates use the engine world convention: right-handed, Z-up. */
 export type SceneCamera = {
   position: [number, number, number];
   target: [number, number, number];
@@ -53,16 +55,28 @@ type SerializedTransform = {
   scale?: [number, number, number];
 };
 
+type ChunkDocument = {
+  version: 1;
+  kind: "world-chunk";
+  coordinates: [number, number];
+  objects: Array<{
+    id: string;
+    asset: string;
+    transform?: SerializedTransform;
+  }>;
+};
+
 type SceneDocument = {
   version: 1;
   name: string;
   camera: SceneCamera;
   space: {
-    objects: Array<{
+    objects?: Array<{
       id: string;
       asset: string;
       transform?: SerializedTransform;
     }>;
+    chunks?: string[];
   };
 };
 
@@ -174,13 +188,26 @@ export class SceneLoader {
     const document = await this.fetchYaml<SceneDocument>(url);
     if (document.version !== 1)
       throw new Error(`Unsupported scene version: ${document.version}`);
-    if (!document.name || !Array.isArray(document.space?.objects)) {
+    if (
+      !document.name ||
+      (!Array.isArray(document.space?.objects) &&
+        !Array.isArray(document.space?.chunks))
+    ) {
       throw new TypeError("Invalid scene document");
     }
     this.validateCamera(document.camera);
 
+    const space = new Space();
+    if (document.space.chunks) {
+      const chunks = await Promise.all(
+        document.space.chunks.map((path) =>
+          this.loadChunk(new URL(path, url).toString()),
+        ),
+      );
+      for (const chunk of chunks) space.addChunk(chunk);
+    }
     const instances = await Promise.all(
-      document.space.objects.map(async (object) => {
+      (document.space.objects ?? []).map(async (object) => {
         if (!object.id || !object.asset)
           throw new TypeError("Scene objects require id and asset");
         const assetUrl = new URL(object.asset, url).toString();
@@ -195,10 +222,38 @@ export class SceneLoader {
         );
       }),
     );
-    const space = new Space();
     for (const instance of instances) space.addObject(instance);
 
     return { name: document.name, camera: document.camera, space };
+  }
+
+  /** Loads one independently addressable world chunk and all assets it references. */
+  async loadChunk(url: string): Promise<Chunk> {
+    const document = await this.fetchYaml<ChunkDocument>(url);
+    if (document.version !== 1 || document.kind !== "world-chunk") {
+      throw new TypeError("Invalid world chunk document");
+    }
+    assertTuple(document.coordinates, 2, "Chunk coordinates");
+    if (!Array.isArray(document.objects))
+      throw new TypeError("Chunk objects must be an array");
+    const chunk = new Chunk(document.coordinates[0]!, document.coordinates[1]!);
+    const instances = await Promise.all(
+      document.objects.map(async (object) => {
+        if (!object.id || !object.asset)
+          throw new TypeError("Chunk objects require id and asset");
+        const assetUrl = new URL(object.asset, url).toString();
+        const assembly = await this.loadAsset(assetUrl, new Set());
+        const rig = new Rig();
+        rig.addPart(new Part("root", assembly));
+        return new ObjectInstance(
+          object.id,
+          new ObjectDefinition(assetUrl, rig),
+          toTransform(object.transform),
+        );
+      }),
+    );
+    for (const instance of instances) chunk.addObject(instance);
+    return chunk;
   }
 
   private async loadAsset(

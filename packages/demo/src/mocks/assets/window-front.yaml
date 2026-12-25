@@ -3,7 +3,13 @@ kind: voxel-assembly
 placements:
   - asset: ./window-front-frame
     transform:
-      position: [0, 0, 0]
+      position:
+        - 0
+        - -16
+        - 0
   - asset: ./window-front-glass
     transform:
-      position: [0, 0, 0]
+      position:
+        - 0
+        - -16
+        - 0

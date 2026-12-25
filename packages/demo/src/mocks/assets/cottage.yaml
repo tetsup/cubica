@@ -3,37 +3,73 @@ kind: voxel-assembly
 placements:
   - asset: ./foundation
     transform:
-      position: [0, 0, 0]
+      position:
+        - 0
+        - -16
+        - 0
   - asset: ./wall-front
     transform:
-      position: [0, 2, 0]
+      position:
+        - 0
+        - -16
+        - 2
   - asset: ./wall-back
     transform:
-      position: [0, 2, 0]
+      position:
+        - 0
+        - -16
+        - 2
   - asset: ./wall-side-window
     transform:
-      position: [0, 2, 0]
+      position:
+        - 0
+        - -16
+        - 2
   - asset: ./wall-side-window
     transform:
-      position: [14, 2, 0]
+      position:
+        - 14
+        - -16
+        - 2
   - asset: ./door-assembly
     transform:
-      position: [6, 2, -0.5]
+      position:
+        - 6
+        - 0.5
+        - 2
   - asset: ./window-front
     transform:
-      position: [3, 7, -0.5]
+      position:
+        - 3
+        - 0.5
+        - 7
   - asset: ./window-front
     transform:
-      position: [10, 7, -0.5]
+      position:
+        - 10
+        - 0.5
+        - 7
   - asset: ./window-side
     transform:
-      position: [-0.5, 7, 5.5]
+      position:
+        - -0.5
+        - -5.5
+        - 7
   - asset: ./window-side
     transform:
-      position: [14.5, 7, 5.5]
+      position:
+        - 14.5
+        - -5.5
+        - 7
   - asset: ./roof
     transform:
-      position: [0, 12, 0]
+      position:
+        - 0
+        - -16
+        - 12
   - asset: ./chimney
     transform:
-      position: [0, 12, 10]
+      position:
+        - 0
+        - -26
+        - 12

@@ -5,6 +5,11 @@ const scenes = import.meta.glob<string>("./scenes/*.yaml", {
   query: "?raw",
   import: "default",
 });
+const chunks = import.meta.glob<string>("./chunks/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
 const assets = import.meta.glob<string>("./assets/*.yaml", {
   eager: true,
   query: "?raw",
@@ -24,6 +29,10 @@ export const handlers = [
   http.get("*/api/scenes/:sceneId", ({ params }) => {
     const key = `./scenes/${String(params.sceneId)}.yaml`;
     return yamlResponse(scenes[key], key);
+  }),
+  http.get("*/api/chunks/:chunkId", ({ params }) => {
+    const key = `./chunks/${String(params.chunkId)}.yaml`;
+    return yamlResponse(chunks[key], key);
   }),
   http.get("*/api/assets/:assetId", ({ params }) => {
     const key = `./assets/${String(params.assetId)}.yaml`;

@@ -1,3 +1,4 @@
+export * from "./core/math/world-coordinate-system.ts";
 export * from "./core/math/transform.ts";
 export * from "./core/voxel/voxel-grid.ts";
 export * from "./core/voxel/voxel-grid-placement.ts";
@@ -7,6 +8,8 @@ export * from "./core/object/rig.ts";
 export * from "./core/object/object-definition.ts";
 export * from "./core/object/object-instance.ts";
 export * from "./core/world/space.ts";
+export * from "./core/world/chunk.ts";
+export * from "./core/world/section.ts";
 export * from "./core/voxel/voxel-mesh.ts";
 export * from "./core/voxel/voxel-grid-builder.ts";
 export * from "./core/voxel/voxel-assembly-builder.ts";

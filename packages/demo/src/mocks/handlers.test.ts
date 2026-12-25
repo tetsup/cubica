@@ -16,7 +16,8 @@ test("serves the scene configuration as YAML", async () => {
   assert.match(response.headers.get("content-type") ?? "", /application\/yaml/);
   const body = await response.text();
   assert.match(body, /name: Meadow Village/);
-  assert.match(body, /asset: \.\.\/assets\/cottage/);
+  assert.match(body, /chunks:/);
+  assert.match(body, /\.\.\/chunks\/0_-1/);
 });
 
 test("serves reusable grid and assembly assets as YAML", async () => {
@@ -29,6 +30,14 @@ test("serves reusable grid and assembly assets as YAML", async () => {
   const assemblyResponse = await fetch("http://cubica.test/api/assets/cottage");
   assert.equal(assemblyResponse.status, 200);
   assert.match(await assemblyResponse.text(), /kind: voxel-assembly/);
+});
+
+test("serves chunk documents as YAML", async () => {
+  const response = await fetch("http://cubica.test/api/chunks/0_-1");
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert.match(body, /kind: world-chunk/);
+  assert.match(body, /id: terrain-0-0/);
 });
 
 test("returns 404 for unknown scene and asset IDs", async () => {
