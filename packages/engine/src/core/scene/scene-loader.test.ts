@@ -139,3 +139,47 @@ test("loads scene manifests as independently stored chunk files", async () => {
   assert.equal(scene.space.size, 1);
   assert.equal(scene.space.getChunk(0, 0)?.size, 1);
 });
+
+test("loads YAML character skeleton nodes, part assets, and motion tracks", async () => {
+  const character = `version: 1
+kind: character
+id: human
+nodes:
+  - id: root
+    position: [0, 0, 0]
+  - id: torso
+    parent: root
+    position: [0, 0, 8]
+    asset: /assets/grid.yaml
+    assetOffset: [-1, -1, 0]
+motions:
+  - id: walk
+    activation: { type: moving, minSpeed: 0.1 }
+    duration: 1
+    loop: true
+    playback: movement
+    cycleDistance: 3
+    tracks:
+      - target: torso
+        property: position
+        keyframes:
+          - time: 0
+            value: [0, 0, 0]
+          - time: 1
+            value: [0, 0, 1]
+`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("human.yaml")) return response(character);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const definition = await loader.loadCharacter(
+    "https://example.test/characters/human.yaml",
+  );
+  assert.equal(definition.id, "human");
+  assert.equal(definition.nodes[1]?.parent, "root");
+  assert.equal(definition.nodes[1]?.position.z, 8);
+  assert.equal(definition.nodes[1]?.asset?.size, 1);
+  assert.equal(definition.nodes[1]?.assetOffset?.x, -1);
+  assert.equal(definition.motions[0]?.tracks[0]?.target, "torso");
+});

@@ -1,0 +1,163 @@
+version: 1
+kind: character
+id: human
+nodes:
+  - id: root
+    position: [0, 0, 0]
+  - id: hips
+    parent: root
+    position: [0, 0, 8]
+  - id: torso
+    parent: hips
+    position: [0, 0, 0]
+    asset: ../assets/human-torso
+    assetOffset: [-2, -1, 0]
+  - id: head
+    parent: torso
+    position: [0, 0, 7]
+    asset: ../assets/human-head
+    assetOffset: [-2, -2, 0]
+  - id: left-arm
+    parent: torso
+    position: [-2, 0, 6]
+    asset: ../assets/human-limb
+    assetOffset: [-1, -1, -4]
+  - id: left-elbow
+    parent: left-arm
+    position: [0, 0, -4]
+    asset: ../assets/human-limb
+    assetOffset: [-1, -1, -4]
+  - id: left-hand
+    parent: left-elbow
+    position: [0, 0, -4]
+    asset: ../assets/human-hand
+    assetOffset: [-1, -1, -2]
+  - id: right-arm
+    parent: torso
+    position: [2, 0, 6]
+    asset: ../assets/human-limb
+    assetOffset: [-1, -1, -4]
+  - id: right-elbow
+    parent: right-arm
+    position: [0, 0, -4]
+    asset: ../assets/human-limb
+    assetOffset: [-1, -1, -4]
+  - id: right-hand
+    parent: right-elbow
+    position: [0, 0, -4]
+    asset: ../assets/human-hand
+    assetOffset: [-1, -1, -2]
+  - id: left-leg
+    parent: hips
+    position: [-1, 0, 0]
+    asset: ../assets/human-leg
+    assetOffset: [-1, -1, -4]
+  - id: left-knee
+    parent: left-leg
+    position: [0, 0, -4]
+    asset: ../assets/human-leg
+    assetOffset: [-1, -1, -4]
+  - id: left-foot
+    parent: left-knee
+    position: [0, 0, -4]
+    asset: ../assets/human-foot
+    assetOffset: [-1, 0, 0]
+  - id: right-leg
+    parent: hips
+    position: [1, 0, 0]
+    asset: ../assets/human-leg
+    assetOffset: [-1, -1, -4]
+  - id: right-knee
+    parent: right-leg
+    position: [0, 0, -4]
+    asset: ../assets/human-leg
+    assetOffset: [-1, -1, -4]
+  - id: right-foot
+    parent: right-knee
+    position: [0, 0, -4]
+    asset: ../assets/human-foot
+    assetOffset: [-1, 0, 0]
+motions:
+  - id: walk
+    activation:
+      type: moving
+      minSpeed: 0.05
+    duration: 1
+    loop: true
+    playback: movement
+    cycleDistance: 3.2
+    tracks:
+      - target: hips
+        property: position
+        keyframes:
+          - time: 0
+            value: [0, 0, 0]
+          - time: 0.25
+            value: [0, 0, 0.18]
+            interpolation: smooth
+          - time: 0.5
+            value: [0, 0, 0]
+          - time: 0.75
+            value: [0, 0, 0.18]
+            interpolation: smooth
+          - time: 1
+            value: [0, 0, 0]
+      - target: left-leg
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [-25, 0, 0]
+          - time: 0.5
+            value: [25, 0, 0]
+          - time: 1
+            value: [-25, 0, 0]
+      - target: right-leg
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [25, 0, 0]
+          - time: 0.5
+            value: [-25, 0, 0]
+          - time: 1
+            value: [25, 0, 0]
+      - target: left-arm
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [25, 0, 0]
+          - time: 0.5
+            value: [-25, 0, 0]
+          - time: 1
+            value: [25, 0, 0]
+      - target: right-arm
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [-25, 0, 0]
+          - time: 0.5
+            value: [25, 0, 0]
+          - time: 1
+            value: [-25, 0, 0]
+
+      - target: left-knee
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [0, 0, 0]
+          - time: 0.25
+            value: [-18, 0, 0]
+          - time: 0.5
+            value: [0, 0, 0]
+          - time: 1
+            value: [0, 0, 0]
+      - target: right-knee
+        property: rotation
+        keyframes:
+          - time: 0
+            value: [0, 0, 0]
+          - time: 0.5
+            value: [-18, 0, 0]
+          - time: 0.75
+            value: [0, 0, 0]
+          - time: 1
+            value: [0, 0, 0]

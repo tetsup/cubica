@@ -1,7 +1,11 @@
 import "./style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { SceneLoader, WORLD_UP } from "@cubica/engine";
+import {
+  CharacterAnimationPlayer,
+  SceneLoader,
+  WORLD_UP,
+} from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { worker } from "./mocks/browser";
 
@@ -60,7 +64,13 @@ async function main(): Promise<void> {
     `${import.meta.env.BASE_URL}api/scenes/meadow-village`,
     window.location.origin,
   ).toString();
-  const loadedScene = await new SceneLoader().load(sceneUrl);
+  const loader = new SceneLoader();
+  const loadedScene = await loader.load(sceneUrl);
+  const characterUrl = new URL(
+    `${import.meta.env.BASE_URL}api/characters/human`,
+    window.location.origin,
+  ).toString();
+  const characterDefinition = await loader.loadCharacter(characterUrl);
   document.querySelector("#scene-name")!.textContent = loadedScene.name;
 
   const scene = new THREE.Scene();
@@ -135,6 +145,67 @@ async function main(): Promise<void> {
     }
   }
 
+  const characterRoot = new THREE.Group();
+  characterRoot.name = "player-character";
+  characterRoot.position.set(24, -38, 3);
+  scene.add(characterRoot);
+
+  const nodeGroups = new Map<string, THREE.Group>();
+  for (const node of characterDefinition.nodes) {
+    const group = new THREE.Group();
+    group.name = node.id;
+    group.position.set(node.position.x, node.position.y, node.position.z);
+    group.rotation.set(
+      THREE.MathUtils.degToRad(node.rotation.x),
+      THREE.MathUtils.degToRad(node.rotation.y),
+      THREE.MathUtils.degToRad(node.rotation.z),
+    );
+    nodeGroups.set(node.id, group);
+    if (node.asset) {
+      const partMesh = createThreeMesh(node.asset.build(), materialForId);
+      partMesh.castShadow = true;
+      partMesh.receiveShadow = true;
+      if (node.assetOffset) {
+        partMesh.position.set(
+          node.assetOffset.x,
+          node.assetOffset.y,
+          node.assetOffset.z,
+        );
+      }
+      group.add(partMesh);
+    }
+  }
+  for (const node of characterDefinition.nodes) {
+    const group = nodeGroups.get(node.id)!;
+    const parent = node.parent ? nodeGroups.get(node.parent) : undefined;
+    (parent ?? characterRoot).add(group);
+  }
+
+  const animation = new CharacterAnimationPlayer(characterDefinition);
+  const pressedKeys = new Set<string>();
+  const movementKeys = new Set([
+    "w",
+    "a",
+    "s",
+    "d",
+    "arrowup",
+    "arrowdown",
+    "arrowleft",
+    "arrowright",
+  ]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const key = event.key.toLowerCase();
+    if (movementKeys.has(key)) {
+      event.preventDefault();
+      pressedKeys.add(key);
+    }
+  };
+  const onKeyUp = (event: KeyboardEvent) =>
+    pressedKeys.delete(event.key.toLowerCase());
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+  window.addEventListener("blur", () => pressedKeys.clear());
+
   const resize = () => {
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
@@ -184,8 +255,36 @@ async function main(): Promise<void> {
 
   loading.remove();
   status.textContent = "Engine ready · MSW API";
-  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} meshes · async YAML assets`;
+  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · WASD / arrow keys to move`;
+  const clock = new THREE.Clock();
+  const movement = new THREE.Vector3();
   const animate = () => {
+    const delta = Math.min(clock.getDelta(), 0.05);
+    movement.set(
+      Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
+        Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
+      Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
+        Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
+      0,
+    );
+    if (movement.lengthSq() > 0) movement.normalize();
+    const speed = 5;
+    const distance = speed * delta * movement.length();
+    characterRoot.position.addScaledVector(movement, distance);
+    if (movement.lengthSq() > 0) {
+      characterRoot.rotation.z =
+        Math.atan2(movement.y, movement.x) - Math.PI / 2;
+    }
+    const poses = animation.update(delta, distance > 0 ? speed : 0, distance);
+    for (const [id, pose] of poses) {
+      const group = nodeGroups.get(id)!;
+      group.position.set(pose.position.x, pose.position.y, pose.position.z);
+      group.rotation.set(
+        THREE.MathUtils.degToRad(pose.rotation.x),
+        THREE.MathUtils.degToRad(pose.rotation.y),
+        THREE.MathUtils.degToRad(pose.rotation.z),
+      );
+    }
     controls.update();
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
