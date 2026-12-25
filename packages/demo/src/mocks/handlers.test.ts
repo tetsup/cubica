@@ -32,6 +32,21 @@ test("serves reusable grid and assembly assets as YAML", async () => {
   assert.match(await assemblyResponse.text(), /kind: voxel-assembly/);
 });
 
+test("serves the humanoid character and its articulated part assets", async () => {
+  const characterResponse = await fetch(
+    "http://cubica.test/api/characters/human",
+  );
+  assert.equal(characterResponse.status, 200);
+  const character = await characterResponse.text();
+  assert.match(character, /kind: character/);
+  assert.match(character, /id: left-knee/);
+  assert.match(character, /playback: movement/);
+
+  const partResponse = await fetch("http://cubica.test/api/assets/human-torso");
+  assert.equal(partResponse.status, 200);
+  assert.match(await partResponse.text(), /kind: voxel-grid/);
+});
+
 test("serves chunk documents as YAML", async () => {
   const response = await fetch("http://cubica.test/api/chunks/0_-1");
   assert.equal(response.status, 200);
@@ -43,8 +58,12 @@ test("serves chunk documents as YAML", async () => {
 test("returns 404 for unknown scene and asset IDs", async () => {
   const sceneResponse = await fetch("http://cubica.test/api/scenes/unknown");
   const assetResponse = await fetch("http://cubica.test/api/assets/unknown");
+  const characterResponse = await fetch(
+    "http://cubica.test/api/characters/unknown",
+  );
   assert.equal(sceneResponse.status, 404);
   assert.equal(assetResponse.status, 404);
+  assert.equal(characterResponse.status, 404);
 });
 
 test("loads the complete village through the mocked HTTP API", async () => {
@@ -61,6 +80,19 @@ test("loads the complete village through the mocked HTTP API", async () => {
     scene.space.getObject("workshop")?.definition.rig.roots[0]?.assembly.size,
     18,
   );
+});
+
+test("loads the human character definition through the mocked HTTP API", async () => {
+  const character = await new SceneLoader().loadCharacter(
+    "http://cubica.test/api/characters/human",
+  );
+  assert.equal(character.id, "human");
+  assert.equal(character.nodes.length, 16);
+  assert.equal(
+    character.nodes.find((node) => node.id === "head")?.asset?.size,
+    1,
+  );
+  assert.equal(character.motions[0]?.id, "walk");
 });
 
 test("supports the repository subpath used by GitHub Pages", async () => {

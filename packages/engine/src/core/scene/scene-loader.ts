@@ -3,6 +3,10 @@ import { ObjectDefinition } from "../object/object-definition.ts";
 import { ObjectInstance } from "../object/object-instance.ts";
 import { Part } from "../object/part.ts";
 import { Rig } from "../object/rig.ts";
+import type {
+  CharacterDefinition,
+  MotionClipDefinition,
+} from "../object/character.ts";
 import { Space } from "../world/space.ts";
 import { Chunk } from "../world/chunk.ts";
 import {
@@ -63,6 +67,37 @@ type ChunkDocument = {
     id: string;
     asset: string;
     transform?: SerializedTransform;
+  }>;
+};
+
+type CharacterDocument = {
+  version: 1;
+  kind: "character";
+  id: string;
+  nodes: Array<{
+    id: string;
+    parent?: string;
+    position: [number, number, number];
+    rotation?: [number, number, number];
+    asset?: string;
+    assetOffset?: [number, number, number];
+  }>;
+  motions: Array<{
+    id: string;
+    activation: { type: "always" } | { type: "moving"; minSpeed?: number };
+    duration: number;
+    loop: boolean;
+    playback: "time" | "movement";
+    cycleDistance?: number;
+    tracks: Array<{
+      target: string;
+      property: "position" | "rotation";
+      keyframes: Array<{
+        time: number;
+        value: [number, number, number];
+        interpolation?: "linear" | "smooth" | "step";
+      }>;
+    }>;
   }>;
 };
 
@@ -225,6 +260,79 @@ export class SceneLoader {
     for (const instance of instances) space.addObject(instance);
 
     return { name: document.name, camera: document.camera, space };
+  }
+
+  /** Loads a YAML character definition and the voxel assets referenced by its skeleton nodes. */
+  async loadCharacter(url: string): Promise<CharacterDefinition> {
+    const document = await this.fetchYaml<CharacterDocument>(url);
+    if (
+      document.version !== 1 ||
+      document.kind !== "character" ||
+      !document.id ||
+      !Array.isArray(document.nodes) ||
+      !Array.isArray(document.motions)
+    ) {
+      throw new TypeError("Invalid character document");
+    }
+    const nodes = await Promise.all(
+      document.nodes.map(async (node) => {
+        if (!node.id) throw new TypeError("Character nodes require an id");
+        assertTuple(node.position, 3, `Character node ${node.id} position`);
+        if (node.rotation)
+          assertTuple(node.rotation, 3, `Character node ${node.id} rotation`);
+        if (node.assetOffset)
+          assertTuple(
+            node.assetOffset,
+            3,
+            `Character node ${node.id} asset offset`,
+          );
+        const asset = node.asset
+          ? await this.loadAsset(new URL(node.asset, url).toString(), new Set())
+          : undefined;
+        return {
+          id: node.id,
+          ...(node.parent ? { parent: node.parent } : {}),
+          position: {
+            x: node.position[0]!,
+            y: node.position[1]!,
+            z: node.position[2]!,
+          },
+          rotation: {
+            x: node.rotation?.[0] ?? 0,
+            y: node.rotation?.[1] ?? 0,
+            z: node.rotation?.[2] ?? 0,
+          },
+          ...(node.assetOffset
+            ? {
+                assetOffset: {
+                  x: node.assetOffset[0]!,
+                  y: node.assetOffset[1]!,
+                  z: node.assetOffset[2]!,
+                },
+              }
+            : {}),
+          ...(asset ? { asset } : {}),
+        };
+      }),
+    );
+    const motions = document.motions.map((motion) => ({
+      ...motion,
+      tracks: motion.tracks.map((track) => ({
+        ...track,
+        keyframes: track.keyframes.map((frame) => {
+          assertTuple(frame.value, 3, `Motion ${motion.id} keyframe value`);
+          return {
+            ...frame,
+            value: {
+              x: frame.value[0]!,
+              y: frame.value[1]!,
+              z: frame.value[2]!,
+            },
+          };
+        }),
+      })),
+    })) as MotionClipDefinition[];
+    return { id: document.id, nodes, motions };
   }
 
   /** Loads one independently addressable world chunk and all assets it references. */

@@ -32,3 +32,7 @@ The engine uses a right-handed Z-up coordinate system. X and Y span the
 horizontal plane, and positive Z is height. Voxel-grid coordinates, placement
 transforms, object transforms, and scene camera coordinates use this convention.
 `WORLD_UP` exports the canonical up direction for rendering integrations.
+
+## Characters and motion clips
+
+`SceneLoader.loadCharacter()` loads a version-1 `kind: character` YAML document and its referenced voxel assets. Skeleton nodes use parent-relative positions and Euler rotations (degrees); optional `assetOffset` positions each node's voxel part relative to its joint. Motion clips target any node's `position` or `rotation`, interpolate YAML keyframes, and can activate continuously or while moving. `playback: movement` advances the clip from travelled distance, while `playback: time` advances it from elapsed seconds. `CharacterAnimationPlayer` evaluates clip poses independently of rendering and character world movement.

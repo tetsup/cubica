@@ -64,3 +64,9 @@ works in the GitHub Pages deployment. The deployment workflow builds
 The engine and demo use a right-handed Z-up coordinate system: X and Y are
 horizontal axes, and positive Z is height. Scene camera positions, targets,
 object transforms, and voxel-grid coordinates follow this convention.
+
+## Character demo
+
+The demo loads the articulated human from `src/mocks/characters/human.yaml`. Its skeleton nodes define parent-relative joint positions and optional voxel part assets; motion clips define position/rotation keyframes in degrees and world units. The walk clip is movement-driven, so its cycle advances by distance travelled rather than wall-clock time.
+
+Use **WASD** or the **arrow keys** to move the character across the central grass area. The character turns to face the movement direction, and the YAML walk clip animates the hips, arms, legs, and knees. Collision with buildings and terrain boundaries is not implemented yet.
