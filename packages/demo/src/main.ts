@@ -7,6 +7,7 @@ import {
   WORLD_UP,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
+import { combineMovementInput } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
 
 const colors: Record<number, number> = {
@@ -206,6 +207,49 @@ async function main(): Promise<void> {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", () => pressedKeys.clear());
 
+  const joystickElement =
+    document.querySelector<HTMLElement>("#movement-stick");
+  const joystickKnob = document.querySelector<HTMLElement>(
+    "#movement-stick-knob",
+  );
+  const joystickInput = { x: 0, y: 0 };
+  let joystickPointerId: number | undefined;
+  const updateJoystick = (event: PointerEvent) => {
+    if (!joystickElement || !joystickKnob) return;
+    const bounds = joystickElement.getBoundingClientRect();
+    const radius = Math.min(bounds.width, bounds.height) * 0.34;
+    const dx = event.clientX - (bounds.left + bounds.width / 2);
+    const dy = event.clientY - (bounds.top + bounds.height / 2);
+    const distance = Math.hypot(dx, dy);
+    const scale = distance > radius ? radius / distance : 1;
+    const x = dx * scale;
+    const y = dy * scale;
+    joystickInput.x = x / radius;
+    joystickInput.y = -y / radius;
+    joystickKnob.style.transform = `translate(${x}px, ${y}px)`;
+  };
+  const resetJoystick = () => {
+    joystickPointerId = undefined;
+    joystickInput.x = 0;
+    joystickInput.y = 0;
+    if (joystickKnob) joystickKnob.style.transform = "translate(0, 0)";
+  };
+  joystickElement?.addEventListener("pointerdown", (event: PointerEvent) => {
+    if (joystickPointerId !== undefined) return;
+    event.preventDefault();
+    joystickPointerId = event.pointerId;
+    joystickElement.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+  });
+  joystickElement?.addEventListener("pointermove", (event: PointerEvent) => {
+    if (event.pointerId === joystickPointerId) updateJoystick(event);
+  });
+  joystickElement?.addEventListener("pointerup", (event: PointerEvent) => {
+    if (event.pointerId === joystickPointerId) resetJoystick();
+  });
+  joystickElement?.addEventListener("pointercancel", resetJoystick);
+  joystickElement?.addEventListener("lostpointercapture", resetJoystick);
+
   const resize = () => {
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
@@ -255,23 +299,29 @@ async function main(): Promise<void> {
 
   loading.remove();
   status.textContent = "Engine ready · MSW API";
-  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · WASD / arrow keys to move`;
+  worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · keyboard / joystick to move`;
   const clock = new THREE.Clock();
   const movement = new THREE.Vector3();
   const animate = () => {
     const delta = Math.min(clock.getDelta(), 0.05);
-    movement.set(
-      Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
-        Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
-      Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
-        Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
-      0,
+    const input = combineMovementInput(
+      {
+        x:
+          Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
+          Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
+        y:
+          Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
+          Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
+      },
+      joystickInput,
     );
-    if (movement.lengthSq() > 0) movement.normalize();
+    movement.set(input.x, input.y, 0);
+    const inputStrength = movement.length();
+    if (inputStrength > 0) movement.normalize();
     const speed = 5;
-    const distance = speed * delta * movement.length();
+    const distance = speed * delta * inputStrength;
     characterRoot.position.addScaledVector(movement, distance);
-    if (movement.lengthSq() > 0) {
+    if (inputStrength > 0) {
       characterRoot.rotation.z =
         Math.atan2(movement.y, movement.x) - Math.PI / 2;
     }
