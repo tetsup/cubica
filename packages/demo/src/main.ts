@@ -53,8 +53,17 @@ async function main(): Promise<void> {
   const viewport = document.querySelector<HTMLElement>("#viewport");
   const status = document.querySelector<HTMLElement>("#engine-status");
   const worldStatus = document.querySelector<HTMLElement>("#world-status");
+  const characterCoordinates = document.querySelector<HTMLElement>(
+    "#character-coordinates",
+  );
   const loading = document.querySelector<HTMLElement>("#loading-message");
-  if (!viewport || !status || !worldStatus || !loading) {
+  if (
+    !viewport ||
+    !status ||
+    !worldStatus ||
+    !characterCoordinates ||
+    !loading
+  ) {
     throw new Error("Demo UI is incomplete");
   }
 
@@ -154,8 +163,14 @@ async function main(): Promise<void> {
   const characterHeight = 2;
   const characterModelHeight = 15;
   characterRoot.scale.setScalar(characterHeight / characterModelHeight);
-  characterRoot.position.set(24, -38, 0);
+  // Terrain assets are three blocks tall, so the character's feet sit at Z=3.
+  characterRoot.position.set(24, -38, 3);
   scene.add(characterRoot);
+
+  const originMarker = new THREE.AxesHelper(3);
+  originMarker.position.set(0, 0, 3);
+  originMarker.name = "world-origin-on-ground";
+  scene.add(originMarker);
 
   const nodeGroups = new Map<string, THREE.Group>();
   for (const node of characterDefinition.nodes) {
@@ -326,6 +341,7 @@ async function main(): Promise<void> {
     if (inputStrength > 0) movement.normalize();
     const distance = CHARACTER_MOVE_SPEED * delta * inputStrength;
     characterRoot.position.addScaledVector(movement, distance);
+    characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
     if (inputStrength > 0) {
       characterRoot.rotation.z =
         Math.atan2(movement.y, movement.x) - Math.PI / 2;
