@@ -1,3 +1,4 @@
+export * from "./core/math/world-coordinate-system.ts";
 export * from "./core/math/transform.ts";
 export * from "./core/voxel/voxel-grid.ts";
 export * from "./core/voxel/voxel-grid-placement.ts";

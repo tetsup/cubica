@@ -18,3 +18,10 @@ and tests. The engine does not depend on MSW or a particular API provider.
 The current YAML format supports scene camera settings, ordered fixed object
 placements, grid dimensions with material cuboids, and nested assembly asset
 references with local transforms.
+
+## Coordinate system
+
+The engine uses a right-handed Z-up coordinate system. X and Y span the
+horizontal plane, and positive Z is height. Voxel-grid coordinates, placement
+transforms, object transforms, and scene camera coordinates use this convention.
+`WORLD_UP` exports the canonical up direction for rendering integrations.

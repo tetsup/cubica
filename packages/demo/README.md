@@ -52,3 +52,9 @@ the camera or toggles wireframe rendering.
 The MSW worker script is served from the Vite base path, so the mock API also
 works in the GitHub Pages deployment. The deployment workflow builds
 `packages/demo/dist` on pushes to `main`.
+
+## Coordinate system
+
+The engine and demo use a right-handed Z-up coordinate system: X and Y are
+horizontal axes, and positive Z is height. Scene camera positions, targets,
+object transforms, and voxel-grid coordinates follow this convention.

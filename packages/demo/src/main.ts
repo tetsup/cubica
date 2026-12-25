@@ -1,7 +1,7 @@
 import "./style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { SceneLoader } from "@cubica/engine";
+import { SceneLoader, WORLD_UP } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { worker } from "./mocks/browser";
 
@@ -72,6 +72,7 @@ async function main(): Promise<void> {
     loadedScene.camera.near,
     loadedScene.camera.far,
   );
+  camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
   camera.position.set(...loadedScene.camera.position);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -89,11 +90,14 @@ async function main(): Promise<void> {
   controls.minDistance = 18;
   controls.maxDistance = 115;
 
-  scene.add(new THREE.HemisphereLight(0xe8f5ff, 0x65734c, 2.0));
+  const hemisphereLight = new THREE.HemisphereLight(0xe8f5ff, 0x65734c, 2.0);
+  hemisphereLight.position.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
+  scene.add(hemisphereLight);
   const sunlight = new THREE.DirectionalLight(0xfff0d8, 3.0);
-  sunlight.position.set(-35, 65, 28);
+  sunlight.position.set(-35, -28, 65);
   sunlight.castShadow = true;
   sunlight.shadow.mapSize.set(2048, 2048);
+  sunlight.shadow.camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
   sunlight.shadow.camera.left = -75;
   sunlight.shadow.camera.right = 75;
   sunlight.shadow.camera.top = 75;
@@ -139,6 +143,7 @@ async function main(): Promise<void> {
   document
     .querySelector<HTMLButtonElement>("#reset-camera")
     ?.addEventListener("click", () => {
+      camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
       camera.position.set(...loadedScene.camera.position);
       controls.target.set(...loadedScene.camera.target);
       controls.update();

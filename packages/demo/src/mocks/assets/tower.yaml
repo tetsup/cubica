@@ -3,10 +3,19 @@ kind: voxel-assembly
 placements:
   - asset: ./foundation
     transform:
-      position: [0, 0, 0]
+      position:
+        - 0
+        - -16
+        - 0
   - asset: ./tower-shaft
     transform:
-      position: [0, 2, 0]
+      position:
+        - 0
+        - -16
+        - 2
   - asset: ./roof
     transform:
-      position: [0, 15, 0]
+      position:
+        - 0
+        - -16
+        - 15

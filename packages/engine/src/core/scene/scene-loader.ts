@@ -13,6 +13,7 @@ import { VoxelAssembly } from "../voxel/voxel-assembly.ts";
 import { VoxelGrid } from "../voxel/voxel-grid.ts";
 import { VoxelGridPlacement } from "../voxel/voxel-grid-placement.ts";
 
+/** Camera coordinates use the engine world convention: right-handed, Z-up. */
 export type SceneCamera = {
   position: [number, number, number];
   target: [number, number, number];
