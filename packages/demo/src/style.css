@@ -227,6 +227,18 @@ button {
 .tool-button:hover {
   border-color: #81956b;
 }
+.camera-modes {
+  display: flex;
+  gap: 4px;
+}
+.tool-button.camera-mode {
+  padding-inline: 9px;
+}
+.tool-button.camera-mode.active {
+  border-color: #81956b;
+  background: #3b4938;
+  color: #f0f5e9;
+}
 .tool-button.primary {
   border-color: #718b5e;
   background: #647d50;
@@ -243,6 +255,7 @@ button {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 .loading-message {
   position: absolute;
@@ -349,6 +362,21 @@ button {
   }
 }
 @media (max-width: 640px) {
+  .toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-block: 9px;
+  }
+  .toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .camera-modes {
+    flex: 1;
+  }
+  .camera-modes .tool-button {
+    flex: 1;
+  }
   .movement-stick {
     bottom: 28px;
     left: 18px;
