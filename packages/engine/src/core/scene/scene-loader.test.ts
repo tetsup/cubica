@@ -109,3 +109,33 @@ test("rejects circular asset references", async () => {
     /Circular voxel asset/,
   );
 });
+
+test("loads world chunks independently and groups their objects into sections", async () => {
+  const chunkYaml = `version: 1\nkind: world-chunk\ncoordinates: [0, 0]\nobjects:\n  - id: chunk-object\n    asset: /assets/grid.yaml\n    transform:\n      position: [1, 2, 17]\n`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("chunk.yaml")) return response(chunkYaml);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const chunk = await loader.loadChunk(
+    "https://example.test/chunks/chunk.yaml",
+  );
+  assert.equal(chunk.x, 0);
+  assert.equal(chunk.y, 0);
+  assert.equal(chunk.getSection(1)?.objectsView[0]?.id, "chunk-object");
+  assert.equal(chunk.sectionsView.length, 1);
+});
+
+test("loads scene manifests as independently stored chunk files", async () => {
+  const manifest = `version: 1\nname: Chunk scene\ncamera:\n  position: [1, 1, 1]\n  target: [0, 0, 0]\n  fov: 50\n  near: 0.1\n  far: 100\nspace:\n  chunks: [../chunks/0_0.yaml]\n`;
+  const chunk = `version: 1\nkind: world-chunk\ncoordinates: [0, 0]\nobjects:\n  - id: chunk-object\n    asset: ../assets/grid.yaml\n`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(manifest);
+    if (url.endsWith("0_0.yaml")) return response(chunk);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const scene = await loader.load("https://example.test/scenes/scene.yaml");
+  assert.equal(scene.space.size, 1);
+  assert.equal(scene.space.getChunk(0, 0)?.size, 1);
+});

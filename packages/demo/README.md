@@ -6,17 +6,17 @@ knows how to fetch and deserialize scene and voxel asset documents.
 
 ## Data flow
 
-1. `GET {base}/api/scenes/meadow-village` returns the scene YAML. It contains fixed
-   placements under `space.objects` and camera settings, plus references
-   to object assets.
-2. `GET {base}/api/assets/{asset-id}` returns an individual voxel-grid or
+1. `GET {base}/api/scenes/meadow-village` returns the scene manifest and camera
+   settings. The manifest references four independent files under `space.chunks`.
+2. `GET {base}/api/chunks/{chunk-id}` returns one `world-chunk` YAML document
+   containing the placements anchored to that horizontal region.
+3. `GET {base}/api/assets/{asset-id}` returns an individual voxel-grid or
    voxel-assembly YAML document. Assembly documents can reference other assets,
    allowing windows, doors, trees, and building parts to be reused.
-3. `SceneLoader` in `@cubica/engine` asynchronously fetches the scene and its
-   referenced assets, caches repeated asset requests, and builds `Space`,
-   `ObjectInstance`, `ObjectDefinition`, `Rig`, `Part`, `VoxelAssembly`, and
-   `VoxelGrid` instances.
-4. The demo passes the loaded model to `@cubica/renderer` and Three.js.
+4. `SceneLoader` in `@cubica/engine` asynchronously fetches the manifest, its
+   chunk files, and referenced assets, caching repeated asset requests.
+5. The demo asks each loaded `Section` to build its render items and passes those
+   items to `@cubica/renderer` and Three.js.
 
 MSW handlers and their YAML fixtures live under `src/mocks`. They are only the
 API provider for this demo; the engine has no MSW dependency. The same loader
@@ -24,8 +24,14 @@ can use a real HTTP API by changing the scene URL or supplying another fetcher.
 
 ## Scene and asset format
 
-- Scene YAML: version, name, camera projection/pose, and ordered
-  `space.objects` entries with relative asset URL and position/rotation/scale.
+- Scene YAML: version, name, camera projection/pose, and a `space.chunks` list
+  of relative chunk-document URLs. Legacy `space.objects` is also supported.
+- Chunk YAML: `kind: world-chunk`, integer horizontal coordinates, and object
+  placements. Each object is assigned to the chunk and section containing its
+  anchor position; a large object is not split at chunk or section boundaries.
+- Default world partition: 32 × 32 blocks per horizontal chunk and 16 blocks
+  per vertical section. These dimensions are engine configuration, not voxel-grid
+  dimensions.
 - Voxel-grid YAML: dimensions and material cuboids. Cuboid `from` coordinates
   are inclusive and `to` coordinates are exclusive.
 - Voxel-assembly YAML: ordered references to grid or assembly assets with local

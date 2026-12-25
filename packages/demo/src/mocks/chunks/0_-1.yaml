@@ -1,0 +1,84 @@
+version: 1
+kind: world-chunk
+coordinates:
+  - 0
+  - -1
+objects:
+  - id: terrain-0-0
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 0
+        - -16
+        - 0
+  - id: terrain-1-0
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 16
+        - -16
+        - 0
+  - id: terrain-0-1
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 0
+        - -32
+        - 0
+  - id: terrain-1-1
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 16
+        - -32
+        - 0
+  - id: path-0
+    asset: ../assets/sand-path
+    transform:
+      position:
+        - 0
+        - -16
+        - 0
+  - id: path-1
+    asset: ../assets/sand-path
+    transform:
+      position:
+        - 0
+        - -32
+        - 0
+  - id: cottage
+    asset: ../assets/cottage
+    transform:
+      position:
+        - 7
+        - -8
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0
+        - 1
+  - id: workshop
+    asset: ../assets/workshop
+    transform:
+      position:
+        - 27
+        - -24
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0.707107
+        - 0.707107
+  - id: tree-1
+    asset: ../assets/tree
+    transform:
+      position:
+        - 4
+        - -27
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0
+        - 1

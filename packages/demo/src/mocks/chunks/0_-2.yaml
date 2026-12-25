@@ -1,0 +1,51 @@
+version: 1
+kind: world-chunk
+coordinates:
+  - 0
+  - -2
+objects:
+  - id: terrain-0-2
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 0
+        - -48
+        - 0
+  - id: terrain-1-2
+    asset: ../assets/grass-ground
+    transform:
+      position:
+        - 16
+        - -48
+        - 0
+  - id: path-2
+    asset: ../assets/sand-path
+    transform:
+      position:
+        - 0
+        - -48
+        - 0
+  - id: watchtower
+    asset: ../assets/tower
+    transform:
+      position:
+        - 9
+        - -35
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0.707107
+        - -0.707107
+  - id: tree-4
+    asset: ../assets/tree
+    transform:
+      position:
+        - 2
+        - -45
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0
+        - 1

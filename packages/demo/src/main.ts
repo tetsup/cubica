@@ -106,26 +106,32 @@ async function main(): Promise<void> {
 
   const world = new THREE.Group();
   scene.add(world);
-  for (const object of loadedScene.space.objectsView) {
-    const transform = object.transform;
-    for (const part of object.definition.rig.roots) {
-      const mesh = createThreeMesh(part.assembly.build(), materialForId);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.position.set(
-        transform.position.x,
-        transform.position.y,
-        transform.position.z,
-      );
-      mesh.quaternion.set(
-        transform.rotation.x,
-        transform.rotation.y,
-        transform.rotation.z,
-        transform.rotation.w,
-      );
-      mesh.scale.set(transform.scale.x, transform.scale.y, transform.scale.z);
-      mesh.userData.objectId = object.id;
-      world.add(mesh);
+  for (const chunk of loadedScene.space.chunksView) {
+    for (const section of chunk.sectionsView) {
+      for (const item of section.build()) {
+        const mesh = createThreeMesh(item.mesh, materialForId);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.position.set(
+          item.transform.position.x,
+          item.transform.position.y,
+          item.transform.position.z,
+        );
+        mesh.quaternion.set(
+          item.transform.rotation.x,
+          item.transform.rotation.y,
+          item.transform.rotation.z,
+          item.transform.rotation.w,
+        );
+        mesh.scale.set(
+          item.transform.scale.x,
+          item.transform.scale.y,
+          item.transform.scale.z,
+        );
+        mesh.userData.objectId = item.objectId;
+        mesh.userData.section = `${chunk.x},${chunk.y},${section.z}`;
+        world.add(mesh);
+      }
     }
   }
 

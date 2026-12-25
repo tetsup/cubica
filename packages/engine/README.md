@@ -11,13 +11,20 @@ internal faces or merge geometry across separate placements.
 
 `SceneLoader` fetches versioned YAML scene documents and recursively fetches
 referenced voxel-grid and voxel-assembly assets. It builds a `Space` containing
-object instances and their root parts. Repeated asset URLs are fetched once per
+objects grouped into horizontal `Chunk`s and vertical `Section`s. `loadChunk()`
+can load one chunk document independently; `Space.addChunk()` and
+`Space.removeChunk()` provide chunk-level residency management. `Section.build()`
+builds render items independently for each section. Each object belongs to the
+chunk and section containing its anchor position; geometry is not split when it
+extends beyond those bounds. Repeated asset URLs are fetched once per
 loader instance; the loader accepts a fetch function for alternate transports
 and tests. The engine does not depend on MSW or a particular API provider.
 
-The current YAML format supports scene camera settings, ordered fixed object
-placements, grid dimensions with material cuboids, and nested assembly asset
-references with local transforms.
+Scene YAML can contain legacy `space.objects` placements or a `space.chunks`
+manifest. Each referenced chunk is a separate `kind: world-chunk` YAML document
+with integer `coordinates: [chunkX, chunkY]` and its own object placements.
+Chunk files reference reusable grid and assembly assets. The default horizontal
+chunk size is 32 × 32 blocks; each chunk is divided into 16-block-high sections.
 
 ## Coordinate system
 
