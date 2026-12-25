@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { combineMovementInput } from "./movement-input.ts";
+import {
+  CHARACTER_MOVE_SPEED,
+  combineMovementInput,
+} from "./movement-input.ts";
 
 test("preserves analog joystick magnitude", () => {
   assert.deepEqual(combineMovementInput({ x: 0, y: 0 }, { x: 0.25, y: 0.5 }), {
@@ -19,4 +22,8 @@ test("allows keyboard and joystick input to cancel each other", () => {
     x: 0,
     y: 0,
   });
+});
+
+test("uses a five-block-per-second full-input movement speed", () => {
+  assert.equal(CHARACTER_MOVE_SPEED, 5);
 });

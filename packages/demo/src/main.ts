@@ -7,7 +7,10 @@ import {
   WORLD_UP,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
-import { combineMovementInput } from "./movement-input.ts";
+import {
+  CHARACTER_MOVE_SPEED,
+  combineMovementInput,
+} from "./movement-input.ts";
 import { worker } from "./mocks/browser";
 
 const colors: Record<number, number> = {
@@ -148,7 +151,10 @@ async function main(): Promise<void> {
 
   const characterRoot = new THREE.Group();
   characterRoot.name = "player-character";
-  characterRoot.position.set(24, -38, 3);
+  const characterHeight = 2;
+  const characterModelHeight = 15;
+  characterRoot.scale.setScalar(characterHeight / characterModelHeight);
+  characterRoot.position.set(24, -38, 0);
   scene.add(characterRoot);
 
   const nodeGroups = new Map<string, THREE.Group>();
@@ -318,14 +324,17 @@ async function main(): Promise<void> {
     movement.set(input.x, input.y, 0);
     const inputStrength = movement.length();
     if (inputStrength > 0) movement.normalize();
-    const speed = 5;
-    const distance = speed * delta * inputStrength;
+    const distance = CHARACTER_MOVE_SPEED * delta * inputStrength;
     characterRoot.position.addScaledVector(movement, distance);
     if (inputStrength > 0) {
       characterRoot.rotation.z =
         Math.atan2(movement.y, movement.x) - Math.PI / 2;
     }
-    const poses = animation.update(delta, distance > 0 ? speed : 0, distance);
+    const poses = animation.update(
+      delta,
+      distance > 0 ? CHARACTER_MOVE_SPEED * inputStrength : 0,
+      distance,
+    );
     for (const [id, pose] of poses) {
       const group = nodeGroups.get(id)!;
       group.position.set(pose.position.x, pose.position.y, pose.position.z);

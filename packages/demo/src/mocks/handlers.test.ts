@@ -89,8 +89,22 @@ test("loads the human character definition through the mocked HTTP API", async (
   assert.equal(character.id, "human");
   assert.equal(character.nodes.length, 16);
   assert.equal(
-    character.nodes.find((node) => node.id === "head")?.asset?.size,
-    1,
+    character.nodes.find((node) => node.id === "hips")?.position.z,
+    4,
+  );
+  assert.equal(
+    character.nodes.find((node) => node.id === "head")?.position.z,
+    6,
+  );
+  assert.deepEqual(
+    character.nodes.find((node) => node.id === "head")?.asset?.placementsView[0]
+      ?.grid.size,
+    { x: 5, y: 5, z: 5 },
+  );
+  assert.deepEqual(
+    character.nodes.find((node) => node.id === "torso")?.asset
+      ?.placementsView[0]?.grid.size,
+    { x: 4, y: 3, z: 6 },
   );
   assert.equal(character.motions[0]?.id, "walk");
 });
