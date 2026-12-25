@@ -1,3 +1,5 @@
+export const CHARACTER_MOVE_SPEED = 5;
+
 export type MovementInput = {
   x: number;
   y: number;

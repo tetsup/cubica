@@ -1,7 +1,7 @@
 version: 1
 kind: voxel-grid
-size: [2, 4, 1]
+size: [2, 3, 1]
 boxes:
   - from: [0, 0, 0]
-    to: [2, 4, 1]
+    to: [2, 3, 1]
     material: 4
