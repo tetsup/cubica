@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { adjacentCell, isWorldEditDocument } from "./world-edits";
+import {
+  adjacentCell,
+  advancePlacementCell,
+  isWorldEditDocument,
+} from "./world-edits";
 
 test("targets the adjacent voxel on each axis and face direction", () => {
   assert.deepEqual(adjacentCell([2, 3, 4], [1, 0, 0]), [2, 3, 4]);
@@ -33,4 +37,10 @@ test("validates persisted voxel placements", () => {
     }),
     false,
   );
+});
+
+test("advances continuous placement one cell along the selected face normal", () => {
+  assert.deepEqual(advancePlacementCell([1, 2, 3], [1, 0, 0]), [2, 2, 3]);
+  assert.deepEqual(advancePlacementCell([1, 2, 3], [0, -1, 0]), [1, 1, 3]);
+  assert.deepEqual(advancePlacementCell([1, 2, 3], [0, 0, 1]), [1, 2, 4]);
 });

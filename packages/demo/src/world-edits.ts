@@ -20,6 +20,17 @@ export function adjacentCell(
   ];
 }
 
+export function advancePlacementCell(
+  point: readonly [number, number, number],
+  normal: readonly [number, number, number],
+): [number, number, number] {
+  return [
+    point[0] + Math.round(normal[0]),
+    point[1] + Math.round(normal[1]),
+    point[2] + Math.round(normal[2]),
+  ];
+}
+
 export function isWorldEditDocument(
   value: unknown,
 ): value is WorldEditDocument {
