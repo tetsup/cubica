@@ -6,4 +6,4 @@ player:
   character: ../characters/human
   spawn:
     position: [24, -38, 3]
-    rotation: 0
+    rotation: 90

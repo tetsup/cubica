@@ -143,5 +143,5 @@ test("loads the playable game through its manifest", async () => {
   assert.equal(game.scene.space.size, 19);
   assert.equal(game.player.character.id, "human");
   assert.deepEqual(game.player.spawn.position, [24, -38, 3]);
-  assert.equal(game.player.spawn.rotation, 0);
+  assert.equal(game.player.spawn.rotation, 90);
 });

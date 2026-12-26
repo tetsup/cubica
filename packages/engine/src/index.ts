@@ -15,3 +15,4 @@ export * from "./core/voxel/voxel-grid-builder.ts";
 export * from "./core/voxel/voxel-assembly-builder.ts";
 export * from "./core/scene/scene-loader.ts";
 export * from "./core/object/character.ts";
+export * from "./core/behavior-runtime.ts";

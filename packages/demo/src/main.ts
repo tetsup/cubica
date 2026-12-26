@@ -2,18 +2,15 @@ import "./style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
+  BehaviorRuntime,
   CharacterAnimationPlayer,
+  PLAYER_CONTROL_SCRIPT,
   SceneLoader,
   WORLD_UP,
+  worldDirectionFromAngle,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
-import {
-  CHARACTER_MOVE_SPEED,
-  FIRST_PERSON_TURN_RATE,
-  approachAngle,
-  cameraRelativeMovement,
-  combineMovementInput,
-} from "./movement-input.ts";
+import { combineMovementInput } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
 import {
   DEFAULT_CHARACTER_PHYSICS,
@@ -173,7 +170,12 @@ async function main(): Promise<void> {
   const characterModelHeight = 15;
   characterRoot.scale.setScalar(characterHeight / characterModelHeight);
   characterRoot.position.set(...loadedGame.player.spawn.position);
-  characterRoot.rotation.z = loadedGame.player.spawn.rotation;
+  characterRoot.rotation.z = THREE.MathUtils.degToRad(
+    loadedGame.player.spawn.rotation,
+  );
+  const characterVisualRoot = new THREE.Group();
+  characterVisualRoot.rotation.z = -Math.PI / 2;
+  characterRoot.add(characterVisualRoot);
   scene.add(characterRoot);
 
   const originMarker = new THREE.AxesHelper(3);
@@ -187,7 +189,7 @@ async function main(): Promise<void> {
     document.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
-  let firstPersonYaw = Math.PI / 2;
+  let firstPersonYaw = characterRoot.rotation.z;
   let firstPersonPitch = 0;
   let lookPointerId: number | undefined;
   let previousLookX = 0;
@@ -232,7 +234,7 @@ async function main(): Promise<void> {
       camera.position.copy(characterRoot.position).add(thirdPersonOffset);
       controls.update();
     } else {
-      firstPersonYaw = characterRoot.rotation.z + Math.PI / 2;
+      firstPersonYaw = characterRoot.rotation.z;
       firstPersonPitch = 0;
       updateFirstPersonCamera();
     }
@@ -302,10 +304,11 @@ async function main(): Promise<void> {
   for (const node of characterDefinition.nodes) {
     const group = nodeGroups.get(node.id)!;
     const parent = node.parent ? nodeGroups.get(node.parent) : undefined;
-    (parent ?? characterRoot).add(group);
+    (parent ?? characterVisualRoot).add(group);
   }
 
   const animation = new CharacterAnimationPlayer(characterDefinition);
+  const behavior = new BehaviorRuntime(PLAYER_CONTROL_SCRIPT, 5);
   const pressedKeys = new Set<string>();
   let jumpRequested = false;
   let verticalVelocity = 0;
@@ -451,12 +454,19 @@ async function main(): Promise<void> {
       joystickInput,
     );
     const cameraForward = camera.getWorldDirection(new THREE.Vector3());
-    const worldMovement = cameraRelativeMovement(input, cameraForward);
-    movement.set(worldMovement.x, worldMovement.y, worldMovement.z);
-    const inputStrength = movement.length();
-    if (inputStrength > 0) movement.normalize();
+    const cameraAngle =
+      (Math.atan2(cameraForward.y, cameraForward.x) * 180) / Math.PI;
+    const behaviorOutput = behavior.step({
+      movement: input,
+      cameraAngle,
+      jumpPressed: jumpRequested,
+    });
+    const movementSpeed = behaviorOutput.movement.speed;
+    const movementAngle = behaviorOutput.movement.directionAngle;
+    const worldDirection = worldDirectionFromAngle(movementAngle);
+    movement.set(worldDirection.x, worldDirection.y, 0);
     const previousPosition = characterRoot.position.clone();
-    if (jumpRequested && grounded) {
+    if (behaviorOutput.jumpRequested && grounded) {
       verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
       grounded = false;
     }
@@ -487,13 +497,13 @@ async function main(): Promise<void> {
         );
         characterState.position.copy(respawnPosition);
         characterRoot.rotation.z = characterState.respawnRotation;
-        firstPersonYaw = characterState.respawnRotation + Math.PI / 2;
+        firstPersonYaw = characterState.respawnRotation;
         verticalVelocity = 0;
         grounded = true;
       }
     }
 
-    const requestedDistance = CHARACTER_MOVE_SPEED * delta * inputStrength;
+    const requestedDistance = movementSpeed * delta;
     const moveResult = collisionWorld.move(
       characterRoot.position,
       {
@@ -514,26 +524,16 @@ async function main(): Promise<void> {
       characterRoot.position.y - previousPosition.y,
     );
     characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
-    if (inputStrength > 0) {
-      const horizontalMovementLength = Math.hypot(movement.x, movement.y);
-      if (horizontalMovementLength > 0.0001) {
-        characterRoot.rotation.z =
-          Math.atan2(movement.y, movement.x) - Math.PI / 2;
-      }
+    if (movementSpeed > 0) {
+      characterRoot.rotation.z = THREE.MathUtils.degToRad(movementAngle);
+      if (cameraMode === "first-person")
+        firstPersonYaw = characterRoot.rotation.z;
     }
     if (cameraMode === "third-person") {
       const followDelta = characterRoot.position.clone().sub(previousPosition);
       camera.position.add(followDelta);
       controls.target.add(followDelta);
     } else if (cameraMode === "first-person") {
-      if (inputStrength > 0) {
-        const targetYaw = Math.atan2(movement.y, movement.x);
-        firstPersonYaw = approachAngle(
-          firstPersonYaw,
-          targetYaw,
-          FIRST_PERSON_TURN_RATE * delta,
-        );
-      }
       updateFirstPersonCamera();
     }
     const poses = animation.update(

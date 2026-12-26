@@ -40,6 +40,7 @@ export type LoadedGame = {
     character: CharacterDefinition;
     spawn: {
       position: [number, number, number];
+      /** World-facing angle in degrees, counterclockwise from +X. */
       rotation: number;
     };
   };
