@@ -3,7 +3,7 @@ kind: game
 id: meadow-village
 scene: ../scenes/meadow-village
 settings:
-  defaultMode: game
+  defaultMode: edit
   view:
     default: overview
     permissions:

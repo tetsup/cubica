@@ -36,10 +36,6 @@
               >
             </div>
           </section>
-          <section class="asset-section palette-section">
-            <h2>VOXEL PALETTE</h2>
-            <div id="palette" class="palette"></div>
-          </section>
           <div class="panel-note">
             Every reusable building component and terrain chunk is built from a
             16 × 16 × 16 VoxelGrid.
@@ -124,6 +120,35 @@
                   <span>TARGET</span><strong id="hud-target">No target</strong>
                 </div>
                 <div><span>CURSOR</span><strong id="hud-cursor">—</strong></div>
+              </div>
+            </div>
+            <div class="editor-dock" id="editor-dock" hidden>
+              <div class="editor-dock-heading">
+                <span>BLOCK</span>
+                <span id="editor-selection-hint">Tap a surface to aim</span>
+              </div>
+              <div class="editor-dock-row">
+                <div
+                  id="editor-palette"
+                  class="editor-palette"
+                  aria-label="Block palette"
+                ></div>
+                <button
+                  class="tool-button primary editor-action"
+                  id="place-block"
+                  type="button"
+                  disabled
+                >
+                  Place
+                </button>
+                <button
+                  class="tool-button editor-action"
+                  id="save-world"
+                  type="button"
+                  disabled
+                >
+                  Save world
+                </button>
               </div>
             </div>
             <div

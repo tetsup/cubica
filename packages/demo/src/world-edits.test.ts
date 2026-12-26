@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { adjacentCell, isWorldEditDocument } from "./world-edits";
+
+test("targets the adjacent voxel on each axis and face direction", () => {
+  assert.deepEqual(adjacentCell([2, 3, 4], [1, 0, 0]), [2, 3, 4]);
+  assert.deepEqual(adjacentCell([3, 3, 4], [1, 0, 0]), [3, 3, 4]);
+  assert.deepEqual(adjacentCell([3, 3, 4], [-1, 0, 0]), [2, 3, 4]);
+  assert.deepEqual(adjacentCell([3, 4, 5], [0, 1, 0]), [3, 4, 5]);
+  assert.deepEqual(adjacentCell([3, 4, 5], [0, 0, -1]), [3, 4, 4]);
+});
+
+test("validates persisted voxel placements", () => {
+  assert.equal(
+    isWorldEditDocument({
+      version: 1,
+      placements: [{ position: [1, 2, 3], materialId: 4 }],
+    }),
+    true,
+  );
+  assert.equal(isWorldEditDocument({ version: 2, placements: [] }), false);
+  assert.equal(
+    isWorldEditDocument({
+      version: 1,
+      placements: [{ position: [1, 2.5, 3], materialId: 4 }],
+    }),
+    false,
+  );
+  assert.equal(
+    isWorldEditDocument({
+      version: 1,
+      placements: [{ position: [1, 2, 3], materialId: 0 }],
+    }),
+    false,
+  );
+});

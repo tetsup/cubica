@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { isWorldEditDocument } from "../world-edits.ts";
 
 const games = import.meta.glob<string>("./games/*.yaml", {
   eager: true,
@@ -40,6 +41,7 @@ const gameDocuments = new Map(
   ]),
 );
 const saveDocuments = new Map<string, unknown>();
+const worldEditDocuments = new Map<string, unknown>();
 
 function yamlResponse(content: string | undefined, path: string): Response {
   if (content === undefined) {
@@ -73,6 +75,32 @@ export const handlers = [
     }
     gameDocuments.set(id, content);
     return HttpResponse.json({ id, saved: true });
+  }),
+  http.get("*/api/games/:gameId/world-edits", ({ params }) => {
+    const id = String(params.gameId);
+    return HttpResponse.json(
+      worldEditDocuments.get(id) ?? { version: 1, placements: [] },
+    );
+  }),
+  http.post("*/api/games/:gameId/world-edits", async ({ params, request }) => {
+    const id = String(params.gameId);
+    let document: unknown;
+    try {
+      document = await request.json();
+    } catch {
+      return HttpResponse.json(
+        { error: "World edits must be valid JSON" },
+        { status: 400 },
+      );
+    }
+    if (!isWorldEditDocument(document)) {
+      return HttpResponse.json(
+        { error: "Invalid world edit document" },
+        { status: 400 },
+      );
+    }
+    worldEditDocuments.set(id, document);
+    return HttpResponse.json({ gameId: id, saved: true });
   }),
   http.get("*/api/games/:gameId/saves/:saveId", ({ params }) => {
     const key = `${String(params.gameId)}:${String(params.saveId)}`;

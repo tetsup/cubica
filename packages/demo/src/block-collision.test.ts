@@ -283,3 +283,17 @@ test("ignores overhead blocks when measuring a forward obstacle", () => {
     0,
   );
 });
+
+test("adds an editor block to the live collision world", () => {
+  const world = new BlockCollisionWorld([]);
+  world.addBox(box(1, -1, 0, 2, 1, 1));
+  const result = world.move({ x: 0, y: 0, z: 0 }, { x: 1, y: 0 });
+  assert.equal(world.blockCount, 1);
+  assert.equal(result.blocked, true);
+  assert.equal(result.position.x, 0.5);
+});
+
+test("rejects invalid collision boxes", () => {
+  const world = new BlockCollisionWorld([]);
+  assert.throws(() => world.addBox(box(1, 0, 0, 1, 1, 1)), RangeError);
+});

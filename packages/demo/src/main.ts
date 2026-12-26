@@ -24,6 +24,12 @@ import {
   isSaveData,
   type SaveData,
 } from "./save-data.ts";
+import {
+  adjacentCell,
+  isWorldEditDocument,
+  type WorldEditDocument,
+  type WorldEditPlacement,
+} from "./world-edits.ts";
 
 const colors: Record<number, number> = {
   1: 0x78a957,
@@ -116,6 +122,20 @@ async function main(): Promise<void> {
   let saveData: SaveData = isSaveData(storedSave, loadedGame.id)
     ? storedSave
     : initialSave;
+  const worldEditsUrl = new URL(
+    `${import.meta.env.BASE_URL}api/games/${loadedGame.id}/world-edits`,
+    window.location.origin,
+  ).toString();
+  const worldEditsResponse = await fetch(worldEditsUrl);
+  const storedWorldEdits: unknown = worldEditsResponse.ok
+    ? await worldEditsResponse.json()
+    : null;
+  let worldEditDocument: WorldEditDocument = isWorldEditDocument(
+    storedWorldEdits,
+  )
+    ? storedWorldEdits
+    : { version: 1, placements: [] };
+  let worldEditsDirty = false;
   const loadedScene = loadedGame.scene;
   const characterDefinition = loadedGame.player.character;
   document.querySelector("#scene-name")!.textContent = loadedScene.name;
@@ -163,6 +183,9 @@ async function main(): Promise<void> {
 
   const world = new THREE.Group();
   scene.add(world);
+  const editorPlacements = new THREE.Group();
+  editorPlacements.name = "editor-world-placements";
+  scene.add(editorPlacements);
   for (const chunk of loadedScene.space.chunksView) {
     for (const section of chunk.sectionsView) {
       for (const item of section.build()) {
@@ -214,7 +237,8 @@ async function main(): Promise<void> {
   type CameraMode = "overview" | "third-person" | "first-person";
   type GameMode = "edit" | "game";
   let gameMode: GameMode = loadedGame.settings.defaultMode;
-  let cameraMode: CameraMode = loadedGame.settings.view.default;
+  let cameraMode: CameraMode =
+    gameMode === "edit" ? "overview" : loadedGame.settings.view.default;
   const cameraModeButtons =
     document.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
   const gameModeToggle =
@@ -223,9 +247,24 @@ async function main(): Promise<void> {
   const hudMode = document.querySelector<HTMLElement>("#hud-mode");
   const hudView = document.querySelector<HTMLElement>("#hud-view");
   const editorHud = document.querySelector<HTMLElement>("#editor-hud");
+  const editorDock = document.querySelector<HTMLElement>("#editor-dock");
+  const editorPalette = document.querySelector<HTMLElement>("#editor-palette");
+  const placeBlockButton =
+    document.querySelector<HTMLButtonElement>("#place-block");
+  const saveWorldButton =
+    document.querySelector<HTMLButtonElement>("#save-world");
+  const selectionHint = document.querySelector<HTMLElement>(
+    "#editor-selection-hint",
+  );
+  const hudTool = document.querySelector<HTMLElement>("#hud-tool");
+  const hudBlock = document.querySelector<HTMLElement>("#hud-block");
+  const hudTarget = document.querySelector<HTMLElement>("#hud-target");
+  const hudCursor = document.querySelector<HTMLElement>("#hud-cursor");
   const controlRoot = document.querySelector<HTMLElement>("#game-controls");
   if (!controlRoot) throw new Error("Game control container is missing");
   let setRabbitsVisible = (_visible: boolean) => {};
+  let selectedMaterialId = 1;
+  let selectedCell: [number, number, number] | undefined;
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
   let firstPersonYaw = characterRoot.rotation.z;
@@ -260,6 +299,11 @@ async function main(): Promise<void> {
     if (saveProgressButton) saveProgressButton.disabled = gameMode !== "game";
     worldHud?.classList.toggle("is-editing", gameMode === "edit");
     if (editorHud) editorHud.hidden = gameMode !== "edit";
+    if (editorDock) editorDock.hidden = gameMode !== "edit";
+    if (hudTool) hudTool.textContent = "Ray placement";
+    if (hudBlock)
+      hudBlock.textContent =
+        paletteLabels[selectedMaterialId] ?? `Block ${selectedMaterialId}`;
     for (const button of cameraModeButtons) {
       const mode = button.dataset.cameraMode as CameraMode | undefined;
       if (mode) {
@@ -268,6 +312,221 @@ async function main(): Promise<void> {
       }
     }
   };
+  const targetPreview = new THREE.Mesh(
+    new THREE.BoxGeometry(1.015, 1.015, 1.015),
+    new THREE.MeshBasicMaterial({
+      color: 0x5fe3dc,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: false,
+    }),
+  );
+  targetPreview.name = "editor-target-preview";
+  targetPreview.visible = false;
+  targetPreview.renderOrder = 10;
+  scene.add(targetPreview);
+  const beamLine = new THREE.Line(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({
+      color: 0x5fe3dc,
+      transparent: true,
+      opacity: 0.75,
+      depthTest: false,
+    }),
+  );
+  beamLine.visible = false;
+  beamLine.renderOrder = 9;
+  scene.add(beamLine);
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const makePlacementMesh = (placement: WorldEditPlacement) => {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      materialForId(placement.materialId),
+    );
+    mesh.position.set(
+      placement.position[0] + 0.5,
+      placement.position[1] + 0.5,
+      placement.position[2] + 0.5,
+    );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.editorPlacement = true;
+    return mesh;
+  };
+  for (const placement of worldEditDocument.placements) {
+    editorPlacements.add(makePlacementMesh(placement));
+    collisionWorld.addBox({
+      minX: placement.position[0],
+      minY: placement.position[1],
+      minZ: placement.position[2],
+      maxX: placement.position[0] + 1,
+      maxY: placement.position[1] + 1,
+      maxZ: placement.position[2] + 1,
+    });
+  }
+  const updateEditorTarget = (clientX: number, clientY: number) => {
+    const bounds = renderer.domElement.getBoundingClientRect();
+    pointerNdc.set(
+      ((clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((clientY - bounds.top) / bounds.height) * 2 + 1,
+    );
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects([world, editorPlacements], true);
+    const hit = hits.find((candidate) => candidate.object !== targetPreview);
+    if (!hit?.face) {
+      selectedCell = undefined;
+      targetPreview.visible = false;
+      beamLine.visible = false;
+      if (placeBlockButton) placeBlockButton.disabled = true;
+      if (selectionHint) selectionHint.textContent = "Tap a surface to aim";
+      if (hudTarget) hudTarget.textContent = "No target";
+      if (hudCursor) hudCursor.textContent = "—";
+      return;
+    }
+    const normal = hit.face.normal
+      .clone()
+      .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+      .normalize();
+    selectedCell = adjacentCell(
+      [hit.point.x, hit.point.y, hit.point.z],
+      [normal.x, normal.y, normal.z],
+    );
+    targetPreview.position.set(
+      selectedCell[0] + 0.5,
+      selectedCell[1] + 0.5,
+      selectedCell[2] + 0.5,
+    );
+    targetPreview.visible = true;
+    beamLine.geometry.setFromPoints([camera.position, hit.point]);
+    beamLine.visible = true;
+    const alreadyPlaced = worldEditDocument.placements.some(
+      (placement) =>
+        placement.position[0] === selectedCell![0] &&
+        placement.position[1] === selectedCell![1] &&
+        placement.position[2] === selectedCell![2],
+    );
+    if (placeBlockButton) placeBlockButton.disabled = alreadyPlaced;
+    const coordinateText = selectedCell.join(", ");
+    if (selectionHint)
+      selectionHint.textContent = alreadyPlaced
+        ? `Occupied ${coordinateText}`
+        : `Target ${coordinateText}`;
+    if (hudTarget)
+      hudTarget.textContent = hit.object.userData.objectId ?? "Placed block";
+    if (hudCursor) hudCursor.textContent = coordinateText;
+  };
+  const setSelectedMaterial = (materialId: number) => {
+    selectedMaterialId = materialId;
+    if (hudBlock)
+      hudBlock.textContent = paletteLabels[materialId] ?? `Block ${materialId}`;
+    editorPalette
+      ?.querySelectorAll<HTMLButtonElement>("[data-material-id]")
+      .forEach((button) => {
+        button.classList.toggle(
+          "selected",
+          Number(button.dataset.materialId) === materialId,
+        );
+        button.setAttribute(
+          "aria-pressed",
+          String(Number(button.dataset.materialId) === materialId),
+        );
+      });
+  };
+  if (editorPalette) {
+    for (const [id, color] of Object.entries(colors)) {
+      const materialId = Number(id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "editor-palette-item";
+      button.dataset.materialId = id;
+      button.style.setProperty(
+        "--swatch",
+        `#${color.toString(16).padStart(6, "0")}`,
+      );
+      button.setAttribute(
+        "aria-label",
+        paletteLabels[materialId] ?? `Block ${id}`,
+      );
+      button.title = paletteLabels[materialId] ?? `Block ${id}`;
+      button.innerHTML = `<i></i>`;
+      button.addEventListener("click", () => setSelectedMaterial(materialId));
+      editorPalette.append(button);
+    }
+    setSelectedMaterial(selectedMaterialId);
+  }
+  placeBlockButton?.addEventListener("click", () => {
+    if (gameMode !== "edit" || !selectedCell) return;
+    const placement: WorldEditPlacement = {
+      position: [...selectedCell],
+      materialId: selectedMaterialId,
+    };
+    worldEditDocument.placements.push(placement);
+    editorPlacements.add(makePlacementMesh(placement));
+    collisionWorld.addBox({
+      minX: placement.position[0],
+      minY: placement.position[1],
+      minZ: placement.position[2],
+      maxX: placement.position[0] + 1,
+      maxY: placement.position[1] + 1,
+      maxZ: placement.position[2] + 1,
+    });
+    worldEditsDirty = true;
+    if (saveWorldButton) {
+      saveWorldButton.disabled = false;
+      saveWorldButton.textContent = "Save world";
+    }
+    if (placeBlockButton) placeBlockButton.disabled = true;
+    if (selectionHint)
+      selectionHint.textContent = `Placed at ${selectedCell.join(", ")}`;
+  });
+  saveWorldButton?.addEventListener("click", async () => {
+    if (!worldEditsDirty) return;
+    saveWorldButton.disabled = true;
+    saveWorldButton.textContent = "Saving…";
+    try {
+      const response = await fetch(worldEditsUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(worldEditDocument),
+      });
+      if (!response.ok)
+        throw new Error(`World save failed: ${response.status}`);
+      worldEditsDirty = false;
+      saveWorldButton.textContent = "Saved";
+      saveWorldButton.disabled = true;
+    } catch (error) {
+      console.error(error);
+      saveWorldButton.textContent = "Save failed";
+      saveWorldButton.disabled = false;
+    }
+  });
+  let tapStart: { pointerId: number; x: number; y: number } | undefined;
+  renderer.domElement.addEventListener("pointerdown", (event) => {
+    if (gameMode !== "edit" || cameraMode === "first-person") return;
+    tapStart = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  });
+  renderer.domElement.addEventListener("pointerup", (event) => {
+    if (!tapStart || tapStart.pointerId !== event.pointerId) return;
+    const distance = Math.hypot(
+      event.clientX - tapStart.x,
+      event.clientY - tapStart.y,
+    );
+    tapStart = undefined;
+    if (gameMode === "edit" && distance < 8) {
+      updateEditorTarget(event.clientX, event.clientY);
+    }
+  });
+  renderer.domElement.addEventListener("pointercancel", () => {
+    tapStart = undefined;
+  });
+
   const setGameMode = (mode: GameMode) => {
     if (gameMode === mode) return;
     gameMode = mode;
@@ -275,6 +534,9 @@ async function main(): Promise<void> {
     characterRoot.visible = running;
     setRabbitsVisible(running);
     controlRoot.hidden = !running;
+    if (editorDock) editorDock.hidden = running;
+    targetPreview.visible = !running && Boolean(selectedCell);
+    beamLine.visible = !running && Boolean(selectedCell);
     if (!isViewAllowed(cameraMode)) {
       setCameraMode(loadedGame.settings.view.default);
     }
@@ -341,6 +603,7 @@ async function main(): Promise<void> {
   });
   characterRoot.visible = gameMode === "game";
   controlRoot.hidden = gameMode !== "game";
+  if (editorDock) editorDock.hidden = gameMode !== "edit";
   updateModeHud();
   setCameraMode(cameraMode);
 
@@ -679,16 +942,6 @@ async function main(): Promise<void> {
         : "Wireframe";
     });
 
-  const paletteElement = document.querySelector<HTMLElement>("#palette");
-  if (paletteElement) {
-    paletteElement.innerHTML = Object.entries(colors)
-      .map(([id, color]) => {
-        const label = paletteLabels[Number(id)];
-        return `<span class="palette-item"><i style="--swatch: #${color.toString(16).padStart(6, "0")}"></i>${label}</span>`;
-      })
-      .join("");
-  }
-
   loading.remove();
   status.textContent = "Engine ready · MSW API";
   worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · ${collisionWorld.blockCount} collision blocks · ${rabbits.length} rabbits`;
@@ -999,6 +1252,12 @@ async function main(): Promise<void> {
       }
     }
     if (cameraMode !== "first-person") controls.update();
+    if (gameMode === "edit" && selectedCell) {
+      beamLine.geometry.setFromPoints([
+        camera.position,
+        targetPreview.position,
+      ]);
+    }
     renderer.render(scene, camera);
     requestAnimationFrame(animate);
   };

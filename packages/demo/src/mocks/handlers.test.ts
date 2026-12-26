@@ -16,7 +16,7 @@ test("serves the game manifest as YAML", async () => {
   assert.match(response.headers.get("content-type") ?? "", /application\/yaml/);
   const body = await response.text();
   assert.match(body, /kind: game/);
-  assert.match(body, /defaultMode: game/);
+  assert.match(body, /defaultMode: edit/);
   assert.match(body, /third-person: true/);
   assert.match(body, /floodFill: true/);
   assert.match(body, /scene: \.\.\/scenes\/meadow-village/);
@@ -142,7 +142,7 @@ test("loads the playable game through its manifest", async () => {
     "http://cubica.test/api/games/meadow-village",
   );
   assert.equal(game.id, "meadow-village");
-  assert.equal(game.settings.defaultMode, "game");
+  assert.equal(game.settings.defaultMode, "edit");
   assert.equal(game.settings.view.default, "overview");
   assert.equal(game.settings.editing.floodFill, true);
   assert.equal(game.scene.name, "Meadow Village");
@@ -221,4 +221,42 @@ test("rejects empty game documents and malformed save payloads", async () => {
   );
   assert.equal(emptyGame.status, 400);
   assert.equal(malformedSave.status, 400);
+});
+
+test("stores world edit documents separately from the starter game YAML", async () => {
+  const initial = await fetch(
+    "http://cubica.test/api/games/meadow-village/world-edits",
+  );
+  assert.deepEqual(await initial.json(), { version: 1, placements: [] });
+  const document = {
+    version: 1,
+    placements: [{ position: [8, -9, 3], materialId: 5 }],
+  };
+  const write = await fetch(
+    "http://cubica.test/api/games/meadow-village/world-edits",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(document),
+    },
+  );
+  assert.equal(write.status, 200);
+  const read = await fetch(
+    "http://cubica.test/api/games/meadow-village/world-edits",
+  );
+  assert.deepEqual(await read.json(), document);
+  const game = await fetch("http://cubica.test/api/games/meadow-village");
+  assert.match(await game.text(), /kind: game/);
+});
+
+test("rejects malformed world edit documents", async () => {
+  const response = await fetch(
+    "http://cubica.test/api/games/meadow-village/world-edits",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: 1, placements: "invalid" }),
+    },
+  );
+  assert.equal(response.status, 400);
 });

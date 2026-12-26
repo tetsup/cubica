@@ -86,25 +86,39 @@ const GROUND_SNAP_DISTANCE = 0.025;
 
 /** Block-level collision world with a horizontal spatial index. */
 export class BlockCollisionWorld {
-  private readonly boxes: readonly CollisionBox[];
+  private readonly boxes: CollisionBox[] = [];
   private readonly buckets = new Map<string, number[]>();
 
   constructor(boxes: readonly CollisionBox[]) {
-    this.boxes = boxes.map((box) => ({ ...box }));
-    this.boxes.forEach((box, index) => {
-      const minX = Math.floor(box.minX);
-      const maxX = Math.floor(box.maxX - EPSILON);
-      const minY = Math.floor(box.minY);
-      const maxY = Math.floor(box.maxY - EPSILON);
-      for (let y = minY; y <= maxY; y += 1) {
-        for (let x = minX; x <= maxX; x += 1) {
-          const key = `${x},${y}`;
-          const bucket = this.buckets.get(key) ?? [];
-          bucket.push(index);
-          this.buckets.set(key, bucket);
-        }
+    for (const box of boxes) this.addBox(box);
+  }
+
+  /** Adds a solid box and updates the horizontal spatial index. */
+  addBox(box: CollisionBox): void {
+    if (
+      ![box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ].every(
+        Number.isFinite,
+      ) ||
+      box.minX >= box.maxX ||
+      box.minY >= box.maxY ||
+      box.minZ > box.maxZ
+    ) {
+      throw new RangeError("Collision box bounds must be finite and non-empty");
+    }
+    const index = this.boxes.length;
+    this.boxes.push({ ...box });
+    const minX = Math.floor(box.minX);
+    const maxX = Math.floor(box.maxX - EPSILON);
+    const minY = Math.floor(box.minY);
+    const maxY = Math.floor(box.maxY - EPSILON);
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const key = `${x},${y}`;
+        const bucket = this.buckets.get(key) ?? [];
+        bucket.push(index);
+        this.buckets.set(key, bucket);
       }
-    });
+    }
   }
 
   get blockCount(): number {

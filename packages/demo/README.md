@@ -96,7 +96,7 @@ screen name so additional screens can be introduced independently.
 ### Game data and save data
 
 The demo keeps the starter game YAML under `src/mocks/games` as an immutable
-initial template. `GET /api/games/{game-id}` reads the current game document;
+initial template. The Meadow Village demo defaults to Edit mode and the overview camera. `GET /api/games/{game-id}` reads the current game document;
 `POST` to the same endpoint replaces its in-memory editable copy. The template
 is not modified. The mock implementation also provides
 `GET`/`POST /api/games/{game-id}/saves/{save-id}` for independent save slots.
@@ -117,3 +117,21 @@ replaceable by a persistent backend. Actual world editing tools, serialization
 of edited scene/chunk documents through the editor UI, and script access to
 shared progress variables are not implemented yet; the API and save-data model
 provide the persistence boundary for those next steps.
+
+### Touch-first world editing
+
+The demo starts in Edit mode with the overview camera. In the viewport, tap a
+visible surface to cast a selection ray from the camera through the tapped
+screen position. The adjacent unit voxel is shown as a wireframe preview; the
+ray is also drawn to make the target clear. Select a material in the horizontal
+palette, then use Place to add it. Dragging still belongs to the shared camera
+controls, so a short tap selects while a drag orbits/pans the view. The same
+pointer interaction works with a mouse.
+
+Added voxel placements are stored in a separate game-owned world-edit document
+at `GET/POST /api/games/{game-id}/world-edits`. This is distinct from save data:
+these edits are part of the authored game and remain visible in Game mode,
+whereas runtime changes belong in save slots. The MSW endpoint is in-memory
+only. The current editor first slice supports adding unit blocks and adds them to the live collision world; deletion,
+region tools, flood fill, conflict handling, chunk YAML serialization, and
+persistent storage are not implemented yet.
