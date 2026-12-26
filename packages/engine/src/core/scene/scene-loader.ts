@@ -508,20 +508,17 @@ export class SceneLoader {
         if (!object.id || !object.asset)
           throw new TypeError("Scene objects require id and asset");
         const assetUrl = new URL(object.asset, url).toString();
-        const assembly = cloneVoxelAssembly(
-          await this.loadAsset(assetUrl, new Set()),
-        );
-        const rig = new Rig();
-        rig.addPart(new Part("root", assembly));
-        const definition = new ObjectDefinition(assetUrl, rig);
-        return new ObjectInstance(
+        return this.instantiateObjects(
           object.id,
-          definition,
+          assetUrl,
+          await this.loadAsset(assetUrl, new Set()),
           toTransform(object.transform),
         );
       }),
     );
-    for (const instance of instances) space.addObject(instance);
+    for (const group of instances) {
+      for (const instance of group) space.addObject(instance);
+    }
 
     return { name: document.name, camera: document.camera, space };
   }
@@ -618,7 +615,7 @@ export class SceneLoader {
     return { id: document.id, nodes, motions };
   }
 
-  /** Loads one independently addressable world chunk and all assets it references. */
+  /** Loads one independently addressable world chunk and expands its assets into block objects. */
   async loadChunk(url: string): Promise<Chunk> {
     const document = await this.fetchYaml<ChunkDocument>(url);
     if (document.version !== 1 || document.kind !== "world-chunk") {
@@ -628,25 +625,46 @@ export class SceneLoader {
     if (!Array.isArray(document.objects))
       throw new TypeError("Chunk objects must be an array");
     const chunk = new Chunk(document.coordinates[0]!, document.coordinates[1]!);
-    const instances = await Promise.all(
+    const groups = await Promise.all(
       document.objects.map(async (object) => {
         if (!object.id || !object.asset)
           throw new TypeError("Chunk objects require id and asset");
         const assetUrl = new URL(object.asset, url).toString();
-        const assembly = cloneVoxelAssembly(
-          await this.loadAsset(assetUrl, new Set()),
-        );
-        const rig = new Rig();
-        rig.addPart(new Part("root", assembly));
-        return new ObjectInstance(
+        return this.instantiateObjects(
           object.id,
-          new ObjectDefinition(assetUrl, rig),
+          assetUrl,
+          await this.loadAsset(assetUrl, new Set()),
           toTransform(object.transform),
         );
       }),
     );
-    for (const instance of instances) chunk.addObject(instance);
+    for (const group of groups) {
+      for (const instance of group) chunk.addObject(instance);
+    }
     return chunk;
+  }
+
+  private instantiateObjects(
+    id: string,
+    assetUrl: string,
+    source: VoxelAssembly,
+    transform: Transform,
+  ): ObjectInstance[] {
+    return source.placementsView.map((placement, index) => {
+      const assembly = new VoxelAssembly();
+      assembly.add(
+        new VoxelGridPlacement(
+          new VoxelGrid(placement.grid.size, placement.grid.copyData()),
+        ),
+      );
+      const rig = new Rig();
+      rig.addPart(new Part("root", assembly));
+      return new ObjectInstance(
+        source.placementsView.length === 1 ? id : `${id}#${index}`,
+        new ObjectDefinition(assetUrl, rig),
+        composeTransform(transform, placement.transform),
+      );
+    });
   }
 
   private async loadAsset(

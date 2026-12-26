@@ -4,6 +4,222 @@ coordinates:
   - 1
   - -1
 objects:
+  - id: workshop-0
+    asset: ../assets/foundation
+    transform:
+      position:
+        - 35
+        - -24
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-1
+    asset: ../assets/wall-front-brick
+    transform:
+      position:
+        - 35
+        - -24
+        - 4
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-2
+    asset: ../assets/wall-back-brick
+    transform:
+      position:
+        - 35
+        - -24
+        - 4
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-3
+    asset: ../assets/wall-side-window-brick
+    transform:
+      position:
+        - 35
+        - -24
+        - 4
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-4
+    asset: ../assets/wall-side-window-brick
+    transform:
+      position:
+        - 35
+        - -17
+        - 4
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-5
+    asset: ../assets/door
+    transform:
+      position:
+        - 35
+        - -21
+        - 4
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-6
+    asset: ../assets/window-front-frame
+    transform:
+      position:
+        - 35
+        - -22
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-7
+    asset: ../assets/window-front-glass
+    transform:
+      position:
+        - 35
+        - -22
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-8
+    asset: ../assets/window-front-frame
+    transform:
+      position:
+        - 35
+        - -19
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-9
+    asset: ../assets/window-front-glass
+    transform:
+      position:
+        - 35
+        - -19
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-10
+    asset: ../assets/window-side-frame
+    transform:
+      position:
+        - 38
+        - -24
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-11
+    asset: ../assets/window-side-glass
+    transform:
+      position:
+        - 38
+        - -24
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-12
+    asset: ../assets/window-side-frame
+    transform:
+      position:
+        - 38
+        - -17
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-13
+    asset: ../assets/window-side-glass
+    transform:
+      position:
+        - 38
+        - -17
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-14
+    asset: ../assets/roof
+    transform:
+      position:
+        - 35
+        - -24
+        - 9
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-15
+    asset: ../assets/chimney
+    transform:
+      position:
+        - 40
+        - -24
+        - 9
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-16
+    asset: ../assets/awning
+    transform:
+      position:
+        - 32
+        - -24
+        - 7
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
+  - id: workshop-17
+    asset: ../assets/awning-post
+    transform:
+      position:
+        - 32
+        - -24
+        - 3
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - 0.7071067811865476
   - id: terrain-2-0
     asset: ../assets/grass-ground
     transform:
@@ -18,15 +234,17 @@ objects:
         - 32
         - -32
         - 0
-  - id: tree-2
-    asset: ../assets/tree
+  - id: tree-2-0
+    asset: ../assets/tree-trunk
     transform:
       position:
         - 38
-        - -7
+        - -23
         - 3
-      rotation:
-        - 0
-        - 0
-        - 0
-        - 1
+  - id: tree-2-1
+    asset: ../assets/tree-crown
+    transform:
+      position:
+        - 38
+        - -23
+        - 3

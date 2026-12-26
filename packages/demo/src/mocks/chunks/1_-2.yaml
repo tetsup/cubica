@@ -11,15 +11,17 @@ objects:
         - 32
         - -48
         - 0
-  - id: tree-3
-    asset: ../assets/tree
+  - id: tree-3-0
+    asset: ../assets/tree-trunk
     transform:
       position:
         - 42
-        - -39
+        - -55
         - 3
-      rotation:
-        - 0
-        - 0
-        - 0
-        - 1
+  - id: tree-3-1
+    asset: ../assets/tree-crown
+    transform:
+      position:
+        - 42
+        - -55
+        - 3
