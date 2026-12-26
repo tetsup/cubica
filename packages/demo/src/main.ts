@@ -15,7 +15,12 @@ import {
   combineMovementInput,
 } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
-import { DEFAULT_CHARACTER_PHYSICS, jumpVelocity } from "./block-collision.ts";
+import {
+  DEFAULT_CHARACTER_PHYSICS,
+  applyGravity,
+  jumpVelocity,
+  restoreBelowVoid,
+} from "./block-collision.ts";
 import { buildSceneCollisionWorld } from "./scene-collision.ts";
 
 const colors: Record<number, number> = {
@@ -308,6 +313,8 @@ async function main(): Promise<void> {
   let jumpRequested = false;
   let verticalVelocity = 0;
   let grounded = collisionWorld.hasSupport(characterRoot.position);
+  let lastGroundedPosition = characterRoot.position.clone();
+  let lastGroundedRotation = characterRoot.rotation.z;
   const jumpButton = document.querySelector<HTMLButtonElement>("#jump-button");
   jumpButton?.addEventListener("click", () => {
     jumpRequested = true;
@@ -455,7 +462,11 @@ async function main(): Promise<void> {
     jumpRequested = false;
 
     if (!grounded) {
-      verticalVelocity -= DEFAULT_CHARACTER_PHYSICS.gravity * delta;
+      verticalVelocity = applyGravity(
+        verticalVelocity,
+        DEFAULT_CHARACTER_PHYSICS,
+        delta,
+      );
       const verticalResult = collisionWorld.moveVertical(
         characterRoot.position,
         verticalVelocity * delta,
@@ -467,6 +478,18 @@ async function main(): Promise<void> {
       );
       grounded = verticalResult.grounded;
       if (grounded || verticalResult.hitCeiling) verticalVelocity = 0;
+
+      if (characterRoot.position.z < 0) {
+        const checkpoint = restoreBelowVoid(
+          characterRoot.position,
+          lastGroundedPosition,
+        );
+        characterRoot.position.copy(checkpoint);
+        characterRoot.rotation.z = lastGroundedRotation;
+        firstPersonYaw = lastGroundedRotation + Math.PI / 2;
+        verticalVelocity = 0;
+        grounded = true;
+      }
     }
 
     const requestedDistance = CHARACTER_MOVE_SPEED * delta * inputStrength;
@@ -496,6 +519,10 @@ async function main(): Promise<void> {
         characterRoot.rotation.z =
           Math.atan2(movement.y, movement.x) - Math.PI / 2;
       }
+    }
+    if (grounded) {
+      lastGroundedPosition.copy(characterRoot.position);
+      lastGroundedRotation = characterRoot.rotation.z;
     }
     if (cameraMode === "third-person") {
       const followDelta = characterRoot.position.clone().sub(previousPosition);

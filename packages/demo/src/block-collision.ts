@@ -45,16 +45,38 @@ export const DEFAULT_STEP_HEIGHT = 0.5;
 export interface CharacterPhysicsSettings {
   readonly jumpHeight: number;
   readonly gravity: number;
+  /** Maximum downward speed in blocks per second. */
+  readonly terminalVelocity: number;
 }
 
 export const DEFAULT_CHARACTER_PHYSICS: CharacterPhysicsSettings =
   Object.freeze({
     jumpHeight: 1.1,
     gravity: 24,
+    terminalVelocity: 20,
   });
 
 export function jumpVelocity(settings: CharacterPhysicsSettings): number {
   return Math.sqrt(2 * settings.gravity * settings.jumpHeight);
+}
+
+export function applyGravity(
+  verticalVelocity: number,
+  settings: CharacterPhysicsSettings,
+  delta: number,
+): number {
+  return Math.max(
+    -settings.terminalVelocity,
+    verticalVelocity - settings.gravity * delta,
+  );
+}
+
+export function restoreBelowVoid(
+  position: CharacterPosition,
+  checkpoint: CharacterPosition,
+  voidLevel = 0,
+): CharacterPosition {
+  return position.z < voidLevel ? { ...checkpoint } : { ...position };
 }
 export const VERTICAL_COLLISION_TOLERANCE = 0.3;
 const EPSILON = 1e-8;

@@ -3,7 +3,9 @@ import { test } from "vitest";
 import {
   BlockCollisionWorld,
   DEFAULT_CHARACTER_PHYSICS,
+  applyGravity,
   jumpVelocity,
+  restoreBelowVoid,
   type CollisionBox,
 } from "./block-collision.ts";
 
@@ -209,7 +211,31 @@ test("lands on a one-block-high platform after jumping over its side", () => {
 });
 
 test("derives jump velocity from the configurable jump height", () => {
-  const settings = { jumpHeight: 1.5, gravity: 20 };
+  const settings = { jumpHeight: 1.5, gravity: 20, terminalVelocity: 18 };
   assert.equal(jumpVelocity(settings), Math.sqrt(60));
   assert.equal(DEFAULT_CHARACTER_PHYSICS.jumpHeight, 1.1);
+});
+
+test("caps falling speed at the configured terminal velocity", () => {
+  const settings = {
+    jumpHeight: 1.1,
+    gravity: 24,
+    terminalVelocity: 20,
+  };
+  assert.equal(applyGravity(-19, settings, 1), -20);
+  assert.equal(applyGravity(-5, settings, 0.25), -11);
+  assert.equal(DEFAULT_CHARACTER_PHYSICS.terminalVelocity, 20);
+});
+
+test("restores a character below the void to its last grounded checkpoint", () => {
+  const checkpoint = { x: 12.5, y: -4, z: 3 };
+  assert.deepEqual(
+    restoreBelowVoid({ x: 13, y: -4, z: -0.01 }, checkpoint),
+    checkpoint,
+  );
+  assert.deepEqual(restoreBelowVoid({ x: 13, y: -4, z: 0 }, checkpoint), {
+    x: 13,
+    y: -4,
+    z: 0,
+  });
 });
