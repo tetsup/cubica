@@ -25,11 +25,9 @@ import {
 } from "./scene-collision.ts";
 import { samplePointerSegment } from "./erase-stroke.ts";
 import {
-  buildPlaneCells,
-  extrudePlaneCells,
-  getPlaneAxis,
-  type PlaneAxis,
+  buildRangeCells,
   type PlaneFill,
+  type RangeAxes,
 } from "./object-placement.ts";
 import {
   createInitialSaveData,
@@ -293,8 +291,13 @@ async function main(): Promise<void> {
     document.querySelector<HTMLButtonElement>("#shape-fill");
   const shapeFrameButton =
     document.querySelector<HTMLButtonElement>("#shape-frame");
-  const shapeFinishFaceButton =
-    document.querySelector<HTMLButtonElement>("#shape-finish-face");
+  const shapeApplyButton =
+    document.querySelector<HTMLButtonElement>("#shape-apply");
+  const shapeCancelButton =
+    document.querySelector<HTMLButtonElement>("#shape-cancel");
+  const shapeAxisButtons =
+    document.querySelectorAll<HTMLButtonElement>("[data-shape-axis]");
+  const shapeAxisMenu = document.querySelector<HTMLElement>("#shape-axis-menu");
   const selectionHint = document.querySelector<HTMLElement>(
     "#editor-selection-hint",
   );
@@ -310,12 +313,14 @@ async function main(): Promise<void> {
   let selectedNormal: [number, number, number] | undefined;
   let eraseMode = false;
   let objectPlacementMode = false;
-  let objectPlacementStage = 0;
+  let objectPlacementStage: "anchor" | "axes" | "endpoint" | "preview" =
+    "anchor";
   let objectPlacementAnchor: [number, number, number] | undefined;
-  let objectPlacementAxis: PlaneAxis | undefined;
-  let objectPlacementDirection: -1 | 1 = 1;
-  let objectPlacementPlane: [number, number, number][] = [];
+  let objectPlacementAxes: RangeAxes | undefined;
+  let objectPlacementCells: [number, number, number][] = [];
+  let objectPlacementEnd: [number, number, number] | undefined;
   let objectPlacementFill: PlaneFill = "fill";
+  let objectPlacementPointerType: string | undefined;
   let shapePreviewMesh: THREE.InstancedMesh | undefined;
   let erasePointerId: number | undefined;
   let lastErasePointer: { x: number; y: number } | undefined;
@@ -357,7 +362,7 @@ async function main(): Promise<void> {
     if (editorDock) editorDock.hidden = gameMode !== "edit";
     if (hudTool)
       hudTool.textContent = objectPlacementMode
-        ? `Object placement · Step ${objectPlacementStage}/4`
+        ? `Shape · ${objectPlacementStage}`
         : eraseMode
           ? "Erase"
           : "Ray placement";
@@ -684,7 +689,12 @@ async function main(): Promise<void> {
     }
     updateModeHud();
   };
-  const updateShapeFillButtons = () => {
+  const updateShapeControls = () => {
+    for (const button of shapeAxisButtons) {
+      const selected = button.dataset.shapeAxis === objectPlacementAxes;
+      button.classList.toggle("is-active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
     for (const [button, fill] of [
       [shapeFillButton, "fill"],
       [shapeFrameButton, "frame"],
@@ -696,13 +706,35 @@ async function main(): Promise<void> {
       );
     }
   };
+  const updateShapeHint = () => {
+    if (!selectionHint) return;
+    switch (objectPlacementStage) {
+      case "anchor":
+        selectionHint.textContent = "Tap a starting block";
+        break;
+      case "axes":
+        selectionHint.textContent = "Choose range axes below";
+        break;
+      case "endpoint":
+        selectionHint.textContent =
+          objectPlacementPointerType === "mouse"
+            ? "Move cursor to preview; click to apply"
+            : "Tap the opposite corner";
+        break;
+      case "preview":
+        selectionHint.textContent = `${objectPlacementCells.length} blocks · Apply or Cancel`;
+        break;
+    }
+  };
   const setObjectPlacementMode = (enabled: boolean) => {
     if (enabled && eraseMode) setEraseMode(false);
     objectPlacementMode = enabled;
-    objectPlacementStage = enabled ? 1 : 0;
+    objectPlacementStage = "anchor";
     objectPlacementAnchor = undefined;
-    objectPlacementAxis = undefined;
-    objectPlacementPlane = [];
+    objectPlacementAxes = undefined;
+    objectPlacementCells = [];
+    objectPlacementEnd = undefined;
+    objectPlacementPointerType = undefined;
     clearShapePreview();
     if (objectPlacementButton) {
       objectPlacementButton.classList.toggle("is-active", enabled);
@@ -711,17 +743,20 @@ async function main(): Promise<void> {
     }
     if (shapeFillButton) shapeFillButton.hidden = !enabled;
     if (shapeFrameButton) shapeFrameButton.hidden = !enabled;
-    if (shapeFinishFaceButton) shapeFinishFaceButton.hidden = true;
-    if (selectionHint) {
+    if (shapeAxisMenu) shapeAxisMenu.hidden = true;
+    if (shapeApplyButton) shapeApplyButton.hidden = true;
+    if (shapeCancelButton) shapeCancelButton.hidden = true;
+    updateShapeControls();
+    if (selectionHint)
       selectionHint.textContent = enabled
-        ? "Step 1/4 · Select the first point"
+        ? "Tap a starting block"
         : "Tap a surface to aim";
-    }
-    if (hudTool) {
+    if (hudTool)
       hudTool.textContent = enabled
-        ? "Object placement · Step 1/4"
-        : "Ray placement";
-    }
+        ? "Shape · Start"
+        : eraseMode
+          ? "Erase"
+          : "Ray placement";
     if (placeBlockButton) placeBlockButton.hidden = enabled;
     targetPreview.visible = !enabled && Boolean(selectedCell) && !eraseMode;
     if (enabled) beamLine.visible = false;
@@ -735,6 +770,7 @@ async function main(): Promise<void> {
         placement.position.join(","),
       ),
     );
+    let addedCount = 0;
     for (const cell of cells) {
       const key = cell.join(",");
       if (occupied.has(key)) continue;
@@ -754,8 +790,9 @@ async function main(): Promise<void> {
         maxZ: position[2] + 1,
       });
       occupied.add(key);
+      addedCount += 1;
     }
-    if (cells.length > 0) {
+    if (addedCount > 0) {
       worldEditsDirty = true;
       if (saveWorldButton) {
         saveWorldButton.disabled = false;
@@ -763,83 +800,87 @@ async function main(): Promise<void> {
       }
     }
   };
-  const handleObjectPlacementPoint = () => {
-    if (!selectedCell || !selectedNormal) {
-      if (selectionHint) selectionHint.textContent = "Select a visible surface";
+  const updateShapePreview = (cell: [number, number, number]) => {
+    if (!objectPlacementAnchor || !objectPlacementAxes) return;
+    objectPlacementEnd = [...cell];
+    objectPlacementCells = buildRangeCells(
+      objectPlacementAnchor,
+      cell,
+      objectPlacementAxes,
+      objectPlacementFill,
+    );
+    showShapePreview(objectPlacementCells);
+    targetPreview.visible = false;
+    objectPlacementStage =
+      objectPlacementPointerType === "mouse" ? "endpoint" : "preview";
+    if (shapeApplyButton)
+      shapeApplyButton.hidden = objectPlacementPointerType === "mouse";
+    if (shapeCancelButton)
+      shapeCancelButton.hidden = objectPlacementPointerType === "mouse";
+    updateShapeHint();
+    updateModeHud();
+  };
+  const applyObjectPlacement = () => {
+    if (
+      objectPlacementStage !== "preview" &&
+      !(
+        objectPlacementStage === "endpoint" &&
+        objectPlacementPointerType === "mouse" &&
+        objectPlacementCells.length > 0
+      )
+    )
       return;
-    }
-    if (objectPlacementStage === 1) {
-      objectPlacementAnchor = [...selectedCell];
-      objectPlacementStage = 2;
-      if (selectionHint) {
-        selectionHint.textContent =
-          "Step 2/4 · Select the plane direction; choose Fill or Frame";
-      }
-    } else if (objectPlacementStage === 2) {
-      const plane = getPlaneAxis(selectedNormal);
-      if (!plane) {
-        if (selectionHint)
-          selectionHint.textContent = "Select an axis-aligned face";
-        return;
-      }
-      objectPlacementAxis = plane.axis;
-      objectPlacementDirection = plane.direction;
-      objectPlacementStage = 3;
-      if (selectionHint) {
-        selectionHint.textContent =
-          "Step 3/4 · Select the opposite corner of the face";
-      }
-    } else if (
-      objectPlacementStage === 3 &&
-      objectPlacementAnchor &&
-      objectPlacementAxis !== undefined
-    ) {
-      objectPlacementPlane = buildPlaneCells(
-        objectPlacementAnchor,
-        selectedCell,
-        objectPlacementAxis,
-        objectPlacementFill,
-      );
-      showShapePreview(objectPlacementPlane);
-      objectPlacementStage = 4;
-      targetPreview.visible = false;
-      if (shapeFinishFaceButton) shapeFinishFaceButton.hidden = false;
-      if (selectionHint) {
-        selectionHint.textContent =
-          "Face fixed · Select the extrusion endpoint or place the face";
-      }
-    } else if (
-      objectPlacementStage === 4 &&
-      objectPlacementAxis !== undefined
-    ) {
-      const volume = extrudePlaneCells(
-        objectPlacementPlane,
-        objectPlacementAxis,
-        objectPlacementDirection,
-        selectedCell[objectPlacementAxis],
-      );
-      commitObjectCells(volume);
-      setObjectPlacementMode(false);
-    }
+    commitObjectCells(objectPlacementCells);
+    setObjectPlacementMode(false);
+  };
+  const cancelObjectPreview = () => {
+    if (objectPlacementStage !== "preview") return;
+    objectPlacementCells = [];
+    objectPlacementEnd = undefined;
+    clearShapePreview();
+    objectPlacementStage = "endpoint";
+    if (shapeApplyButton) shapeApplyButton.hidden = true;
+    if (shapeCancelButton) shapeCancelButton.hidden = true;
+    updateShapeHint();
     updateModeHud();
   };
   objectPlacementButton?.addEventListener("click", () => {
     setObjectPlacementMode(!objectPlacementMode);
   });
+  for (const button of shapeAxisButtons) {
+    button.addEventListener("click", () => {
+      const axes = button.dataset.shapeAxis as RangeAxes | undefined;
+      if (
+        !objectPlacementMode ||
+        !objectPlacementAnchor ||
+        !["axes", "endpoint", "preview"].includes(objectPlacementStage) ||
+        !axes
+      )
+        return;
+      objectPlacementAxes = axes;
+      objectPlacementStage = "endpoint";
+      updateShapeControls();
+      if (objectPlacementEnd) {
+        updateShapePreview(objectPlacementEnd);
+      } else {
+        updateShapeHint();
+        updateModeHud();
+      }
+    });
+  }
   shapeFillButton?.addEventListener("click", () => {
     objectPlacementFill = "fill";
-    updateShapeFillButtons();
+    updateShapeControls();
+    if (objectPlacementEnd) updateShapePreview(objectPlacementEnd);
   });
   shapeFrameButton?.addEventListener("click", () => {
     objectPlacementFill = "frame";
-    updateShapeFillButtons();
+    updateShapeControls();
+    if (objectPlacementEnd) updateShapePreview(objectPlacementEnd);
   });
-  shapeFinishFaceButton?.addEventListener("click", () => {
-    if (objectPlacementStage !== 4) return;
-    commitObjectCells(objectPlacementPlane);
-    setObjectPlacementMode(false);
-  });
-  updateShapeFillButtons();
+  shapeApplyButton?.addEventListener("click", applyObjectPlacement);
+  shapeCancelButton?.addEventListener("click", cancelObjectPreview);
+  updateShapeControls();
 
   const eraseAtPointer = (clientX: number, clientY: number) => {
     const bounds = renderer.domElement.getBoundingClientRect();
@@ -1015,7 +1056,9 @@ async function main(): Promise<void> {
       saveWorldButton.disabled = false;
     }
   });
-  let tapStart: { pointerId: number; x: number; y: number } | undefined;
+  let tapStart:
+    | { pointerId: number; x: number; y: number; pointerType: string }
+    | undefined;
   renderer.domElement.addEventListener("pointerdown", (event) => {
     if (gameMode !== "edit" || eraseMode || cameraMode === "first-person")
       return;
@@ -1023,6 +1066,7 @@ async function main(): Promise<void> {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      pointerType: event.pointerType,
     };
   });
   renderer.domElement.addEventListener("pointerup", (event) => {
@@ -1031,10 +1075,24 @@ async function main(): Promise<void> {
       event.clientX - tapStart.x,
       event.clientY - tapStart.y,
     );
+    const pointerType = tapStart.pointerType;
     tapStart = undefined;
-    if (gameMode === "edit" && distance < 8) {
-      updateEditorTarget(event.clientX, event.clientY);
-      if (objectPlacementMode) handleObjectPlacementPoint();
+    if (gameMode !== "edit" || distance >= 8) return;
+    updateEditorTarget(event.clientX, event.clientY);
+    if (!objectPlacementMode || !selectedCell) return;
+
+    if (objectPlacementStage === "anchor") {
+      objectPlacementAnchor = [...selectedCell];
+      objectPlacementStage = "axes";
+      objectPlacementPointerType = pointerType;
+      if (shapeAxisMenu) shapeAxisMenu.hidden = false;
+      if (selectionHint)
+        selectionHint.textContent = "Choose X / Y / Z or a plane / volume";
+      updateModeHud();
+    } else if (objectPlacementStage === "endpoint" && objectPlacementAxes) {
+      objectPlacementPointerType = pointerType;
+      updateShapePreview(selectedCell);
+      if (pointerType === "mouse") applyObjectPlacement();
     }
   });
   renderer.domElement.addEventListener("pointercancel", () => {
@@ -1043,23 +1101,22 @@ async function main(): Promise<void> {
   renderer.domElement.addEventListener("pointermove", (event) => {
     if (
       !objectPlacementMode ||
-      objectPlacementStage !== 4 ||
-      objectPlacementAxis === undefined
+      objectPlacementStage !== "endpoint" ||
+      objectPlacementPointerType !== "mouse" ||
+      !objectPlacementAxes
     ) {
       return;
     }
     updateEditorTarget(event.clientX, event.clientY);
     if (selectedCell) {
-      showShapePreview(
-        extrudePlaneCells(
-          objectPlacementPlane,
-          objectPlacementAxis,
-          objectPlacementDirection,
-          selectedCell[objectPlacementAxis],
-        ),
-      );
+      updateShapePreview(selectedCell);
+    } else {
+      objectPlacementCells = [];
+      objectPlacementEnd = undefined;
+      clearShapePreview();
+      targetPreview.visible = false;
+      beamLine.visible = false;
     }
-    targetPreview.visible = false;
   });
 
   const setGameMode = (mode: GameMode) => {

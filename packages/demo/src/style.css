@@ -733,3 +733,41 @@ button {
   background: #376b69;
   color: #fff;
 }
+
+.shape-axis-menu {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+}
+.shape-axis-menu[hidden] {
+  display: none;
+}
+.shape-axis-menu > span {
+  flex: 0 0 auto;
+  color: #aab8c5;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+.shape-axis-menu .tool-button {
+  min-width: 38px;
+  min-height: 34px;
+  padding: 4px 8px;
+}
+.shape-axis-menu .tool-button.is-active,
+#shape-fill.is-active,
+#shape-frame.is-active {
+  border-color: #8ce5d9;
+  background: #376b69;
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .shape-axis-menu {
+    gap: 5px;
+  }
+  .shape-axis-menu .tool-button {
+    min-width: 34px;
+    padding-inline: 5px;
+  }
+}
