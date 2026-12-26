@@ -93,9 +93,33 @@ test("loads the complete village through the mocked HTTP API", async () => {
     scene.space.getObject("workshop")?.definition.rig.roots[0]?.assembly.size,
     18,
   );
-  for (const objectId of ["cottage", "workshop", "watchtower"]) {
-    const scale = scene.space.getObject(objectId)?.transform.scale;
-    assert.deepEqual(scale, { x: 0.5, y: 0.5, z: 0.5 });
+  const expectedBuildingVoxelCounts = {
+    cottage: 474,
+    workshop: 522,
+    watchtower: 472,
+  };
+  for (const [objectId, expectedVoxelCount] of Object.entries(
+    expectedBuildingVoxelCounts,
+  )) {
+    const object = scene.space.getObject(objectId);
+    assert.deepEqual(object?.transform.scale, { x: 1, y: 1, z: 1 });
+    const placements = object?.definition.rig.roots[0]?.assembly.placementsView;
+    assert.ok(placements && placements.length > 0);
+    let voxelCount = 0;
+    for (const placement of placements) {
+      assert.deepEqual(placement.grid.size, { x: 8, y: 8, z: 8 });
+      assert.ok(
+        [
+          placement.transform.position.x,
+          placement.transform.position.y,
+          placement.transform.position.z,
+        ].every(Number.isInteger),
+      );
+      voxelCount += placement.grid
+        .copyData()
+        .filter((materialId) => materialId !== 0).length;
+    }
+    assert.equal(voxelCount, expectedVoxelCount);
   }
 });
 

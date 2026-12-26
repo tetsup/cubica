@@ -1,52 +1,52 @@
 version: 1
 kind: voxel-grid
 size:
-  - 16
-  - 16
-  - 16
+  - 8
+  - 8
+  - 8
 boxes:
   - from:
-      - 3
-      - 3
+      - 1
+      - 1
       - 0
     to:
-      - 13
-      - 13
-      - 15
+      - 7
+      - 7
+      - 8
     material: 4
   - from:
-      - 4
-      - 4
-      - 1
+      - 2
+      - 2
+      - 0
     to:
-      - 12
-      - 12
-      - 15
+      - 6
+      - 6
+      - 8
     material: 0
   - from:
-      - 3
-      - 3
-      - 3
+      - 1
+      - 1
+      - 1
     to:
-      - 13
-      - 13
+      - 7
+      - 7
+      - 2
+    material: 5
+  - from:
+      - 1
+      - 1
       - 4
-    material: 5
-  - from:
-      - 3
-      - 3
-      - 8
     to:
-      - 13
-      - 13
-      - 9
-    material: 5
-  - from:
-      - 6
-      - 12
+      - 7
+      - 7
       - 5
+    material: 5
+  - from:
+      - 3
+      - 6
+      - 2
     to:
-      - 10
-      - 14
-      - 8
+      - 5
+      - 7
+      - 4
     material: 8

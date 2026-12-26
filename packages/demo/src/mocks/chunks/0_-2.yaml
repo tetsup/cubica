@@ -28,10 +28,6 @@ objects:
   - id: watchtower
     asset: ../assets/tower
     transform:
-      scale:
-        - 0.5
-        - 0.5
-        - 0.5
       position:
         - 9
         - -35
