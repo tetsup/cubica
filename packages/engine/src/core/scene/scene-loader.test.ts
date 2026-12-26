@@ -76,6 +76,14 @@ functions: []
   assert.equal(assembly?.size, 1);
   assert.equal(first?.transform.position.x, 10);
   assert.equal(assembly?.placementsView[0]?.transform.position.x, 3);
+  const firstGrid = assembly?.placementsView[0]?.grid;
+  const secondGrid =
+    scene.space.getObject("second")?.definition.rig.roots[0]?.assembly
+      .placementsView[0]?.grid;
+  assert.ok(firstGrid);
+  assert.ok(secondGrid);
+  firstGrid.set(0, 0, 0, 0);
+  assert.equal(secondGrid.get(0, 0, 0), 4);
   assert.deepEqual(requests, [
     "https://example.test/api/scene.yaml",
     "https://example.test/assets/assembly.yaml",
@@ -130,6 +138,30 @@ test("loads world chunks independently and groups their objects into sections", 
   assert.equal(chunk.y, 0);
   assert.equal(chunk.getSection(1)?.objectsView[0]?.id, "chunk-object");
   assert.equal(chunk.sectionsView.length, 1);
+});
+
+test("keeps voxel data independent when the same asset is loaded in different chunks", async () => {
+  const manifest = `version: 1\nname: Chunk scene\ncamera:\n  position: [1, 1, 1]\n  target: [0, 0, 0]\n  fov: 50\n  near: 0.1\n  far: 100\nspace:\n  chunks: [../chunks/0_0.yaml, ../chunks/1_0.yaml]\n`;
+  const firstChunk = `version: 1\nkind: world-chunk\ncoordinates: [0, 0]\nobjects:\n  - id: first-ground\n    asset: ../assets/grid.yaml\n    transform: { position: [1, 1, 0] }\n`;
+  const secondChunk = `version: 1\nkind: world-chunk\ncoordinates: [1, 0]\nobjects:\n  - id: second-ground\n    asset: ../assets/grid.yaml\n    transform: { position: [33, 1, 0] }\n`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(manifest);
+    if (url.endsWith("0_0.yaml")) return response(firstChunk);
+    if (url.endsWith("1_0.yaml")) return response(secondChunk);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const scene = await loader.load("https://example.test/scenes/scene.yaml");
+  const firstGrid =
+    scene.space.getObject("first-ground")?.definition.rig.roots[0]?.assembly
+      .placementsView[0]?.grid;
+  const secondGrid =
+    scene.space.getObject("second-ground")?.definition.rig.roots[0]?.assembly
+      .placementsView[0]?.grid;
+  assert.ok(firstGrid);
+  assert.ok(secondGrid);
+  firstGrid.set(0, 0, 0, 0);
+  assert.equal(secondGrid.get(0, 0, 0), 4);
 });
 
 test("loads scene manifests as independently stored chunk files", async () => {

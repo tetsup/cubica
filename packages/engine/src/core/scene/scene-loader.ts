@@ -297,6 +297,19 @@ function assertTuple(
   }
 }
 
+function cloneVoxelAssembly(source: VoxelAssembly): VoxelAssembly {
+  const clone = new VoxelAssembly();
+  for (const placement of source.placementsView) {
+    clone.add(
+      new VoxelGridPlacement(
+        new VoxelGrid(placement.grid.size, placement.grid.copyData()),
+        placement.transform,
+      ),
+    );
+  }
+  return clone;
+}
+
 export class SceneLoader {
   private readonly fetchText: FetchText;
   private readonly assetPromises = new Map<string, Promise<VoxelAssembly>>();
@@ -495,7 +508,9 @@ export class SceneLoader {
         if (!object.id || !object.asset)
           throw new TypeError("Scene objects require id and asset");
         const assetUrl = new URL(object.asset, url).toString();
-        const assembly = await this.loadAsset(assetUrl, new Set());
+        const assembly = cloneVoxelAssembly(
+          await this.loadAsset(assetUrl, new Set()),
+        );
         const rig = new Rig();
         rig.addPart(new Part("root", assembly));
         const definition = new ObjectDefinition(assetUrl, rig);
@@ -550,7 +565,12 @@ export class SceneLoader {
             `Character node ${node.id} asset offset`,
           );
         const asset = node.asset
-          ? await this.loadAsset(new URL(node.asset, url).toString(), new Set())
+          ? cloneVoxelAssembly(
+              await this.loadAsset(
+                new URL(node.asset, url).toString(),
+                new Set(),
+              ),
+            )
           : undefined;
         return {
           id: node.id,
@@ -613,7 +633,9 @@ export class SceneLoader {
         if (!object.id || !object.asset)
           throw new TypeError("Chunk objects require id and asset");
         const assetUrl = new URL(object.asset, url).toString();
-        const assembly = await this.loadAsset(assetUrl, new Set());
+        const assembly = cloneVoxelAssembly(
+          await this.loadAsset(assetUrl, new Set()),
+        );
         const rig = new Rig();
         rig.addPart(new Part("root", assembly));
         return new ObjectInstance(
