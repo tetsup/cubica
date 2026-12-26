@@ -26,6 +26,7 @@ import {
 } from "./save-data.ts";
 import {
   adjacentCell,
+  advancePlacementCell,
   isWorldEditDocument,
   type WorldEditDocument,
   type WorldEditPlacement,
@@ -265,6 +266,8 @@ async function main(): Promise<void> {
   let setRabbitsVisible = (_visible: boolean) => {};
   let selectedMaterialId = 1;
   let selectedCell: [number, number, number] | undefined;
+  let selectedNormal: [number, number, number] | undefined;
+  let placementInterval: number | undefined;
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
   let firstPersonYaw = characterRoot.rotation.z;
@@ -378,6 +381,7 @@ async function main(): Promise<void> {
     const hit = hits.find((candidate) => candidate.object !== targetPreview);
     if (!hit?.face) {
       selectedCell = undefined;
+      selectedNormal = undefined;
       targetPreview.visible = false;
       beamLine.visible = false;
       if (placeBlockButton) placeBlockButton.disabled = true;
@@ -390,9 +394,14 @@ async function main(): Promise<void> {
       .clone()
       .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
       .normalize();
+    selectedNormal = [
+      Math.round(normal.x),
+      Math.round(normal.y),
+      Math.round(normal.z),
+    ];
     selectedCell = adjacentCell(
       [hit.point.x, hit.point.y, hit.point.z],
-      [normal.x, normal.y, normal.z],
+      selectedNormal,
     );
     targetPreview.position.set(
       selectedCell[0] + 0.5,
@@ -457,30 +466,109 @@ async function main(): Promise<void> {
     }
     setSelectedMaterial(selectedMaterialId);
   }
-  placeBlockButton?.addEventListener("click", () => {
-    if (gameMode !== "edit" || !selectedCell) return;
+  const refreshPlacementTarget = () => {
+    if (!selectedCell || !selectedNormal) return;
+    targetPreview.position.set(
+      selectedCell[0] + 0.5,
+      selectedCell[1] + 0.5,
+      selectedCell[2] + 0.5,
+    );
+    const coordinateText = selectedCell.join(", ");
+    const occupied = worldEditDocument.placements.some(
+      (placement) =>
+        placement.position[0] === selectedCell![0] &&
+        placement.position[1] === selectedCell![1] &&
+        placement.position[2] === selectedCell![2],
+    );
+    if (placeBlockButton) placeBlockButton.disabled = occupied;
+    if (selectionHint)
+      selectionHint.textContent = occupied
+        ? `Occupied ${coordinateText}`
+        : `Target ${coordinateText}`;
+    if (hudCursor) hudCursor.textContent = coordinateText;
+  };
+  const placeOneBlock = () => {
+    if (gameMode !== "edit" || !selectedCell || !selectedNormal) return false;
+    const occupied = worldEditDocument.placements.some(
+      (placement) =>
+        placement.position[0] === selectedCell![0] &&
+        placement.position[1] === selectedCell![1] &&
+        placement.position[2] === selectedCell![2],
+    );
+    if (occupied) {
+      if (placementInterval !== undefined) stopContinuousPlacement();
+      refreshPlacementTarget();
+      return false;
+    }
+    const position: [number, number, number] = [...selectedCell];
     const placement: WorldEditPlacement = {
-      position: [...selectedCell],
+      position,
       materialId: selectedMaterialId,
     };
     worldEditDocument.placements.push(placement);
     editorPlacements.add(makePlacementMesh(placement));
     collisionWorld.addBox({
-      minX: placement.position[0],
-      minY: placement.position[1],
-      minZ: placement.position[2],
-      maxX: placement.position[0] + 1,
-      maxY: placement.position[1] + 1,
-      maxZ: placement.position[2] + 1,
+      minX: position[0],
+      minY: position[1],
+      minZ: position[2],
+      maxX: position[0] + 1,
+      maxY: position[1] + 1,
+      maxZ: position[2] + 1,
     });
     worldEditsDirty = true;
     if (saveWorldButton) {
       saveWorldButton.disabled = false;
       saveWorldButton.textContent = "Save world";
     }
-    if (placeBlockButton) placeBlockButton.disabled = true;
-    if (selectionHint)
-      selectionHint.textContent = `Placed at ${selectedCell.join(", ")}`;
+    selectedCell = advancePlacementCell(position, selectedNormal);
+    targetPreview.visible = true;
+    refreshPlacementTarget();
+    beamLine.geometry.setFromPoints([camera.position, targetPreview.position]);
+    beamLine.visible = true;
+    return true;
+  };
+  const stopContinuousPlacement = () => {
+    if (placementInterval !== undefined) {
+      window.clearInterval(placementInterval);
+      placementInterval = undefined;
+    }
+    placeBlockButton?.classList.remove("is-placing");
+    if (placeBlockButton) placeBlockButton.textContent = "Place";
+  };
+  const startContinuousPlacement = (pointerId?: number) => {
+    if (placementInterval !== undefined || gameMode !== "edit") return;
+    if (!selectedCell || !selectedNormal) return;
+    if (!placeOneBlock() || placeBlockButton?.disabled) return;
+    placeBlockButton?.classList.add("is-placing");
+    if (placeBlockButton) placeBlockButton.textContent = "Building…";
+    if (pointerId !== undefined) {
+      // Keep receiving pointerup even if the finger drifts off the button.
+      placeBlockButton?.setPointerCapture(pointerId);
+    }
+    placementInterval = window.setInterval(() => {
+      if (!placeOneBlock()) stopContinuousPlacement();
+    }, 140);
+  };
+  placeBlockButton?.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    event.preventDefault();
+    startContinuousPlacement(event.pointerId);
+  });
+  placeBlockButton?.addEventListener("click", (event) => {
+    // Pointer activation already placed immediately and starts the repeat loop.
+    // A zero-detail click is keyboard activation and places exactly one block.
+    if (event.detail === 0) placeOneBlock();
+  });
+  const stopPlacementPointer = () => stopContinuousPlacement();
+  window.addEventListener("pointerup", stopPlacementPointer);
+  window.addEventListener("pointercancel", stopPlacementPointer);
+  placeBlockButton?.addEventListener(
+    "lostpointercapture",
+    stopPlacementPointer,
+  );
+  window.addEventListener("blur", stopPlacementPointer);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopContinuousPlacement();
   });
   saveWorldButton?.addEventListener("click", async () => {
     if (!worldEditsDirty) return;
@@ -530,6 +618,7 @@ async function main(): Promise<void> {
   const setGameMode = (mode: GameMode) => {
     if (gameMode === mode) return;
     gameMode = mode;
+    stopContinuousPlacement();
     const running = mode === "game";
     characterRoot.visible = running;
     setRabbitsVisible(running);

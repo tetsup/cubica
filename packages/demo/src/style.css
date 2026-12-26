@@ -618,8 +618,16 @@ button {
 .editor-dock-heading,
 .editor-dock-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 10px;
+}
+.editor-dock,
+.editor-dock * {
+  min-width: 0;
+}
+.editor-dock-row {
+  width: 100%;
 }
 .editor-dock-heading {
   justify-content: space-between;
@@ -667,6 +675,7 @@ button {
   background: #435b64;
 }
 .editor-action {
+  min-width: 0;
   min-height: 36px;
   flex: 0 0 auto;
   white-space: nowrap;
@@ -674,6 +683,10 @@ button {
 .editor-action:disabled {
   cursor: default;
   opacity: 0.4;
+}
+#place-block.is-placing {
+  border-color: #8ce5d9;
+  background: #376b69;
 }
 @media (max-width: 640px) {
   .editor-dock {
@@ -683,14 +696,24 @@ button {
     padding: 8px;
   }
   .editor-dock-row {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
   }
   .editor-palette {
-    order: 0;
-    flex-basis: 100%;
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 100%;
+    flex: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
   }
   .editor-action {
-    flex: 1;
+    width: 100%;
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 11px;
   }
   .viewport-footer {
     display: none;

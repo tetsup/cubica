@@ -124,14 +124,17 @@ The demo starts in Edit mode with the overview camera. In the viewport, tap a
 visible surface to cast a selection ray from the camera through the tapped
 screen position. The adjacent unit voxel is shown as a wireframe preview; the
 ray is also drawn to make the target clear. Select a material in the horizontal
-palette, then use Place to add it. Dragging still belongs to the shared camera
-controls, so a short tap selects while a drag orbits/pans the view. The same
-pointer interaction works with a mouse.
+palette, then tap Place to add one block. Press and hold Place to build a
+straight line of blocks outward from the selected face; releasing the button
+stops immediately. The selected face normal determines the build direction,
+and placement stops at an already occupied cell. Dragging still belongs to the
+shared camera controls, so a short tap selects while a drag orbits/pans the
+view. The same pointer interaction works with a mouse.
 
 Added voxel placements are stored in a separate game-owned world-edit document
 at `GET/POST /api/games/{game-id}/world-edits`. This is distinct from save data:
 these edits are part of the authored game and remain visible in Game mode,
 whereas runtime changes belong in save slots. The MSW endpoint is in-memory
-only. The current editor first slice supports adding unit blocks and adds them to the live collision world; deletion,
+only. The current editor first slice supports single and held continuous placement of unit blocks and adds them to the live collision world; deletion,
 region tools, flood fill, conflict handling, chunk YAML serialization, and
 persistent storage are not implemented yet.
