@@ -3,9 +3,17 @@ export type WorldEditPlacement = {
   materialId: number;
 };
 
+export type WorldEditRemoval = {
+  objectId: string;
+  partId: string;
+  placementIndex: number;
+  voxel: [number, number, number];
+};
+
 export type WorldEditDocument = {
   version: 1;
   placements: WorldEditPlacement[];
+  removals?: WorldEditRemoval[];
 };
 
 export function adjacentCell(
@@ -39,6 +47,21 @@ export function isWorldEditDocument(
   return (
     document.version === 1 &&
     Array.isArray(document.placements) &&
+    (document.removals === undefined ||
+      (Array.isArray(document.removals) &&
+        document.removals.every(
+          (removal) =>
+            !!removal &&
+            typeof removal.objectId === "string" &&
+            removal.objectId.length > 0 &&
+            typeof removal.partId === "string" &&
+            removal.partId.length > 0 &&
+            Number.isInteger(removal.placementIndex) &&
+            removal.placementIndex >= 0 &&
+            Array.isArray(removal.voxel) &&
+            removal.voxel.length === 3 &&
+            removal.voxel.every(Number.isInteger),
+        ))) &&
     document.placements.every(
       (placement) =>
         !!placement &&

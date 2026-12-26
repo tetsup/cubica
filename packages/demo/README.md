@@ -130,15 +130,18 @@ stops immediately. The selected face normal determines the build direction,
 and placement stops at an already occupied cell. Dragging still belongs to the
 shared camera controls, so a short tap selects while a drag orbits/pans the
 view. The same pointer interaction works with a mouse. Toggle Erase mode to
-swipe the beam across the world; it removes only editor-placed blocks and
-leaves the starter world geometry intact. Pointer movement is sampled along
-the swipe so fast strokes are less likely to skip narrow blocks. Camera orbit
-is suspended during an erase stroke and resumes when the pointer is released.
+swipe the beam across the world; it removes the voxel under the beam regardless
+of whether it came from the starter YAML or was added in the editor. Pointer
+movement is sampled along the swipe so fast strokes are less likely to skip
+narrow blocks. Camera orbit is suspended during an erase stroke and resumes
+when the pointer is released. Removed starter voxels are persisted as world-cell
+coordinates in the world-edit document and applied again when the game loads.
 
 Added voxel placements are stored in a separate game-owned world-edit document
 at `GET/POST /api/games/{game-id}/world-edits`. This is distinct from save data:
 these edits are part of the authored game and remain visible in Game mode,
 whereas runtime changes belong in save slots. The MSW endpoint is in-memory
-only. The current editor first slice supports single and held continuous placement of unit blocks and adds them to the live collision world; deletion,
-region tools, flood fill, conflict handling, chunk YAML serialization, and
-persistent storage are not implemented yet.
+only. The current editor supports single and held continuous placement of unit
+blocks, swipe erasing of both starter and editor-placed voxels, and live
+collision updates. Region tools, flood fill, conflict handling, chunk YAML
+serialization, and persistent storage are not implemented yet.

@@ -44,3 +44,30 @@ test("advances continuous placement one cell along the selected face normal", ()
   assert.deepEqual(advancePlacementCell([1, 2, 3], [0, -1, 0]), [1, 1, 3]);
   assert.deepEqual(advancePlacementCell([1, 2, 3], [0, 0, 1]), [1, 2, 4]);
 });
+
+test("validates persisted removals while accepting older documents", () => {
+  assert.equal(
+    isWorldEditDocument({
+      version: 1,
+      placements: [],
+      removals: [
+        {
+          objectId: "tree",
+          partId: "trunk",
+          placementIndex: 0,
+          voxel: [1, 2, 3],
+        },
+      ],
+    }),
+    true,
+  );
+  assert.equal(
+    isWorldEditDocument({
+      version: 1,
+      placements: [],
+      removals: [[1, 2.5, 3]],
+    }),
+    false,
+  );
+  assert.equal(isWorldEditDocument({ version: 1, placements: [] }), true);
+});

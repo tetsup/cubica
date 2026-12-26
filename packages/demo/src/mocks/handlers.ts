@@ -79,7 +79,11 @@ export const handlers = [
   http.get("*/api/games/:gameId/world-edits", ({ params }) => {
     const id = String(params.gameId);
     return HttpResponse.json(
-      worldEditDocuments.get(id) ?? { version: 1, placements: [] },
+      worldEditDocuments.get(id) ?? {
+        version: 1,
+        placements: [],
+        removals: [],
+      },
     );
   }),
   http.post("*/api/games/:gameId/world-edits", async ({ params, request }) => {

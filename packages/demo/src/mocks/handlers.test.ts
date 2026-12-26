@@ -227,10 +227,22 @@ test("stores world edit documents separately from the starter game YAML", async 
   const initial = await fetch(
     "http://cubica.test/api/games/meadow-village/world-edits",
   );
-  assert.deepEqual(await initial.json(), { version: 1, placements: [] });
+  assert.deepEqual(await initial.json(), {
+    version: 1,
+    placements: [],
+    removals: [],
+  });
   const document = {
     version: 1,
     placements: [{ position: [8, -9, 3], materialId: 5 }],
+    removals: [
+      {
+        objectId: "cottage",
+        partId: "root",
+        placementIndex: 0,
+        voxel: [4, 5, 6],
+      },
+    ],
   };
   const write = await fetch(
     "http://cubica.test/api/games/meadow-village/world-edits",
