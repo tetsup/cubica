@@ -19,6 +19,11 @@ import {
   restoreBelowVoid,
 } from "./block-collision.ts";
 import { buildSceneCollisionWorld } from "./scene-collision.ts";
+import {
+  createInitialSaveData,
+  isSaveData,
+  type SaveData,
+} from "./save-data.ts";
 
 const colors: Record<number, number> = {
   1: 0x78a957,
@@ -90,6 +95,27 @@ async function main(): Promise<void> {
   ).toString();
   const loader = new SceneLoader();
   const loadedGame = await loader.loadGame(gameUrl);
+  const saveId = "default";
+  const saveUrl = new URL(
+    `${import.meta.env.BASE_URL}api/games/${loadedGame.id}/saves/${saveId}`,
+    window.location.origin,
+  ).toString();
+  const initialSave = createInitialSaveData(
+    loadedGame.id,
+    loadedGame.player.spawn,
+    loadedGame.mobs.map((mob) => ({
+      id: mob.id,
+      position: mob.spawn.position,
+      rotation: mob.spawn.rotation,
+    })),
+  );
+  const saveResponse = await fetch(saveUrl);
+  const storedSave: unknown = saveResponse.ok
+    ? await saveResponse.json()
+    : null;
+  let saveData: SaveData = isSaveData(storedSave, loadedGame.id)
+    ? storedSave
+    : initialSave;
   const loadedScene = loadedGame.scene;
   const characterDefinition = loadedGame.player.character;
   document.querySelector("#scene-name")!.textContent = loadedScene.name;
@@ -173,10 +199,8 @@ async function main(): Promise<void> {
   const characterHeight = 2;
   const characterModelHeight = 15;
   characterRoot.scale.setScalar(characterHeight / characterModelHeight);
-  characterRoot.position.set(...loadedGame.player.spawn.position);
-  characterRoot.rotation.z = THREE.MathUtils.degToRad(
-    loadedGame.player.spawn.rotation,
-  );
+  characterRoot.position.set(...saveData.player.position);
+  characterRoot.rotation.z = THREE.MathUtils.degToRad(saveData.player.rotation);
   const characterVisualRoot = new THREE.Group();
   characterVisualRoot.rotation.z = -Math.PI / 2;
   characterRoot.add(characterVisualRoot);
@@ -199,6 +223,9 @@ async function main(): Promise<void> {
   const hudMode = document.querySelector<HTMLElement>("#hud-mode");
   const hudView = document.querySelector<HTMLElement>("#hud-view");
   const editorHud = document.querySelector<HTMLElement>("#editor-hud");
+  const controlRoot = document.querySelector<HTMLElement>("#game-controls");
+  if (!controlRoot) throw new Error("Game control container is missing");
+  let setRabbitsVisible = (_visible: boolean) => {};
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
   let firstPersonYaw = characterRoot.rotation.z;
@@ -228,6 +255,9 @@ async function main(): Promise<void> {
     }
     if (hudMode) hudMode.textContent = `${gameMode.toUpperCase()} MODE`;
     if (hudView) hudView.textContent = cameraMode.toUpperCase();
+    const saveProgressButton =
+      document.querySelector<HTMLButtonElement>("#save-progress");
+    if (saveProgressButton) saveProgressButton.disabled = gameMode !== "game";
     worldHud?.classList.toggle("is-editing", gameMode === "edit");
     if (editorHud) editorHud.hidden = gameMode !== "edit";
     for (const button of cameraModeButtons) {
@@ -239,9 +269,28 @@ async function main(): Promise<void> {
     }
   };
   const setGameMode = (mode: GameMode) => {
+    if (gameMode === mode) return;
     gameMode = mode;
+    const running = mode === "game";
+    characterRoot.visible = running;
+    setRabbitsVisible(running);
+    controlRoot.hidden = !running;
     if (!isViewAllowed(cameraMode)) {
       setCameraMode(loadedGame.settings.view.default);
+    }
+    if (!running) {
+      pressedKeys.clear();
+      keyboardJumpPressed = false;
+      previousJumpPressed = false;
+      playerActions.clearMoves();
+      for (const values of Object.values(controlValues)) {
+        if ("pressed" in values) values.pressed = false;
+        if ("velocity" in values) values.velocity = 0;
+      }
+      for (const value of joystickValues.values()) {
+        value.x = 0;
+        value.y = 0;
+      }
     }
     updateModeHud();
   };
@@ -290,6 +339,8 @@ async function main(): Promise<void> {
   gameModeToggle?.addEventListener("click", () => {
     setGameMode(gameMode === "edit" ? "game" : "edit");
   });
+  characterRoot.visible = gameMode === "game";
+  controlRoot.hidden = gameMode !== "game";
   updateModeHud();
   setCameraMode(cameraMode);
 
@@ -364,8 +415,11 @@ async function main(): Promise<void> {
     const root = new THREE.Group();
     root.name = mob.id;
     root.scale.setScalar(0.125);
-    root.position.set(...mob.spawn.position);
-    root.rotation.z = THREE.MathUtils.degToRad(mob.spawn.rotation);
+    const savedMob = saveData.mobs[mob.id];
+    root.position.set(...(savedMob?.position ?? mob.spawn.position));
+    root.rotation.z = THREE.MathUtils.degToRad(
+      savedMob?.rotation ?? mob.spawn.rotation,
+    );
     const visualRoot = new THREE.Group();
     root.add(visualRoot);
     const nodeGroups = new Map<string, THREE.Group>();
@@ -415,14 +469,16 @@ async function main(): Promise<void> {
       direction: mob.spawn.rotation,
     };
   });
+  setRabbitsVisible = (visible) => {
+    for (const rabbit of rabbits) rabbit.root.visible = visible;
+  };
+  setRabbitsVisible(gameMode === "game");
   const pressedKeys = new Set<string>();
   let keyboardJumpPressed = false;
   let previousJumpPressed = false;
   const controlValues: Record<string, Record<string, number | boolean>> = {};
   const controlElements = new Map<string, HTMLElement>();
   const joystickValues = new Map<string, { x: number; y: number }>();
-  const controlRoot = document.querySelector<HTMLElement>("#game-controls");
-  if (!controlRoot) throw new Error("Game control container is missing");
   for (const definition of loadedGame.controls) {
     const element = document.createElement(
       definition.type === "button" ? "button" : "div",
@@ -543,6 +599,54 @@ async function main(): Promise<void> {
       if ("pressed" in values) values.pressed = false;
   });
 
+  document
+    .querySelector<HTMLButtonElement>("#save-progress")
+    ?.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      try {
+        saveData = {
+          ...saveData,
+          player: {
+            ...saveData.player,
+            position: [
+              characterRoot.position.x,
+              characterRoot.position.y,
+              characterRoot.position.z,
+            ],
+            rotation: THREE.MathUtils.radToDeg(characterRoot.rotation.z),
+          },
+          mobs: Object.fromEntries(
+            rabbits.map((rabbit) => [
+              rabbit.id,
+              {
+                ...(saveData.mobs[rabbit.id] ?? { health: 100 }),
+                position: [
+                  rabbit.root.position.x,
+                  rabbit.root.position.y,
+                  rabbit.root.position.z,
+                ],
+                rotation: THREE.MathUtils.radToDeg(rabbit.root.rotation.z),
+              },
+            ]),
+          ),
+          playTimeSeconds: saveData.playTimeSeconds,
+        };
+        const response = await fetch(saveUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(saveData),
+        });
+        if (!response.ok) throw new Error(`Save failed: ${response.status}`);
+        button.textContent = "Progress saved";
+      } catch (error) {
+        button.textContent = "Save failed";
+        console.error(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
   const resize = () => {
     const width = viewport.clientWidth;
     const height = viewport.clientHeight;
@@ -590,258 +694,302 @@ async function main(): Promise<void> {
   worldStatus.textContent = `${loadedScene.space.size} placed objects · ${world.children.length} world meshes · ${collisionWorld.blockCount} collision blocks · ${rabbits.length} rabbits`;
   const clock = new THREE.Clock();
   const animate = () => {
-    const delta = Math.min(clock.getDelta(), 0.05);
-    const keyboardInput = {
-      x:
-        Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
-        Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
-      y:
-        Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
-        Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
-    };
-    const primaryJoystick = joystickValues.get("move") ?? { x: 0, y: 0 };
-    const input = combineMovementInput(keyboardInput, primaryJoystick);
-    const cameraForward = camera.getWorldDirection(new THREE.Vector3());
-    const cameraAngle =
-      (Math.atan2(cameraForward.y, cameraForward.x) * 180) / Math.PI;
-    const joystickDirection =
-      input.x === 0 && input.y === 0
-        ? 0
-        : (Math.atan2(-input.x, input.y) * 180) / Math.PI;
-    if (controlValues.move) {
-      controlValues.move.direction = joystickDirection;
-      controlValues.move.velocity = Math.min(1, Math.hypot(input.x, input.y));
-    }
-    const jumpPressed =
-      Boolean(controlValues.jump?.pressed) || keyboardJumpPressed;
-    const jumpTriggered = jumpPressed && !previousJumpPressed;
-    previousJumpPressed = jumpPressed;
-    const behaviorOutput = behavior.step({
-      camera_direction: cameraAngle,
-      joystick_direction: joystickDirection,
-      joystick_velocity: Math.min(1, Math.hypot(input.x, input.y)),
-      jump_pressed: jumpTriggered,
-      delta_time: delta,
-      controls: controlValues,
-      sensors: {},
-    });
-    keyboardJumpPressed = false;
-    playerActions.clearMoves();
-    for (const action of behaviorOutput.actions) playerActions.enqueue(action);
-    for (const [name, visible] of Object.entries(
-      behaviorOutput.controlVisibility,
-    )) {
-      const element = controlElements.get(name);
-      if (element) element.hidden = !visible;
-    }
-    const previousPosition = characterRoot.position.clone();
-    const queuedPlayerAction = playerActions.peek();
-    if (queuedPlayerAction?.type === "jump" && grounded) {
-      playerActions.shift();
-      verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
-      grounded = false;
-    }
-
-    if (!grounded) {
-      verticalVelocity = applyGravity(
-        verticalVelocity,
-        DEFAULT_CHARACTER_PHYSICS,
-        delta,
-      );
-      const verticalResult = collisionWorld.moveVertical(
-        characterRoot.position,
-        verticalVelocity * delta,
-      );
-      characterRoot.position.set(
-        verticalResult.position.x,
-        verticalResult.position.y,
-        verticalResult.position.z,
-      );
-      grounded = verticalResult.grounded;
-      if (grounded || verticalResult.hitCeiling) verticalVelocity = 0;
-
-      if (characterRoot.position.z < 0) {
-        const respawnPosition = restoreBelowVoid(
-          characterState.position,
-          characterState.respawnPosition,
-        );
-        characterState.position.copy(respawnPosition);
-        characterRoot.rotation.z = characterState.respawnRotation;
-        firstPersonYaw = characterState.respawnRotation;
-        verticalVelocity = 0;
-        grounded = true;
+    const frameDelta = Math.min(clock.getDelta(), 0.05);
+    const delta = gameMode === "game" ? frameDelta : 0;
+    if (gameMode === "game") {
+      saveData.playTimeSeconds += frameDelta;
+      const keyboardInput = {
+        x:
+          Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
+          Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
+        y:
+          Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
+          Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
+      };
+      const primaryJoystick = joystickValues.get("move") ?? { x: 0, y: 0 };
+      const input = combineMovementInput(keyboardInput, primaryJoystick);
+      const cameraForward = camera.getWorldDirection(new THREE.Vector3());
+      const cameraAngle =
+        (Math.atan2(cameraForward.y, cameraForward.x) * 180) / Math.PI;
+      const joystickDirection =
+        input.x === 0 && input.y === 0
+          ? 0
+          : (Math.atan2(-input.x, input.y) * 180) / Math.PI;
+      if (controlValues.move) {
+        controlValues.move.direction = joystickDirection;
+        controlValues.move.velocity = Math.min(1, Math.hypot(input.x, input.y));
       }
-    }
-
-    const activePlayerAction = playerActions.peek();
-    let movementSpeed = 0;
-    let movementAngle = (characterRoot.rotation.z * 180) / Math.PI;
-    if (activePlayerAction?.type === "move") {
-      movementSpeed = activePlayerAction.speed;
-      movementAngle = activePlayerAction.direction;
-      const direction = worldDirectionFromAngle(movementAngle);
-      const requestedDistance = Math.min(
-        activePlayerAction.distance,
-        activePlayerAction.speed * delta,
-      );
-      const moveResult = collisionWorld.move(
-        characterRoot.position,
-        {
-          x: direction.x * requestedDistance,
-          y: direction.y * requestedDistance,
-        },
-        undefined,
-        grounded ? 0.5 : 0,
-      );
-      characterRoot.position.set(
-        moveResult.position.x,
-        moveResult.position.y,
-        moveResult.position.z,
-      );
-      const movedDistance = Math.hypot(
-        characterRoot.position.x - previousPosition.x,
-        characterRoot.position.y - previousPosition.y,
-      );
-      playerActions.consumeMove(movedDistance, moveResult.blocked);
-    }
-    if (grounded) grounded = collisionWorld.hasSupport(characterRoot.position);
-
-    for (const script of worldScripts) {
-      const output = script.runtime.step({
+      const jumpPressed =
+        Boolean(controlValues.jump?.pressed) || keyboardJumpPressed;
+      const jumpTriggered = jumpPressed && !previousJumpPressed;
+      previousJumpPressed = jumpPressed;
+      const behaviorOutput = behavior.step({
         camera_direction: cameraAngle,
         joystick_direction: joystickDirection,
         joystick_velocity: Math.min(1, Math.hypot(input.x, input.y)),
-        jump_pressed: false,
+        jump_pressed: jumpTriggered,
         delta_time: delta,
         controls: controlValues,
-        sensors: {
-          player_x: characterRoot.position.x,
-          player_y: characterRoot.position.y,
-          player_z: characterRoot.position.z,
-          mob_count: rabbits.length,
-        },
+        sensors: {},
       });
-      for (const [name, visible] of Object.entries(output.controlVisibility)) {
+      keyboardJumpPressed = false;
+      playerActions.clearMoves();
+      for (const action of behaviorOutput.actions)
+        playerActions.enqueue(action);
+      for (const [name, visible] of Object.entries(
+        behaviorOutput.controlVisibility,
+      )) {
         const element = controlElements.get(name);
         if (element) element.hidden = !visible;
       }
-    }
-
-    for (const rabbit of rabbits) {
-      const toPlayerX = characterRoot.position.x - rabbit.root.position.x;
-      const toPlayerY = characterRoot.position.y - rabbit.root.position.y;
-      const playerDistance = Math.hypot(toPlayerX, toPlayerY);
-      const playerDirection =
-        (Math.atan2(toPlayerY, toPlayerX) * 180) / Math.PI;
-      const forward = worldDirectionFromAngle(rabbit.direction);
-      const obstacleHeight = collisionWorld.obstacleHeight(
-        rabbit.root.position,
-        forward,
-        rabbit.body,
-      );
-      const output = rabbit.behavior.step({
-        camera_direction: 0,
-        joystick_direction: 0,
-        joystick_velocity: 0,
-        jump_pressed: false,
-        delta_time: delta,
-        controls: {},
-        sensors: {
-          player_distance: playerDistance,
-          player_direction: playerDirection,
-          obstacle_height: obstacleHeight,
-          movement_blocked: rabbit.blocked,
-          action_queue_empty: rabbit.actions.length === 0,
-        },
-      });
-      for (const action of output.actions) rabbit.actions.enqueue(action);
-      const queuedAction = rabbit.actions.peek();
-      if (queuedAction?.type === "jump" && rabbit.grounded) {
-        rabbit.actions.shift();
-        rabbit.verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
-        rabbit.grounded = false;
+      const previousPosition = characterRoot.position.clone();
+      const queuedPlayerAction = playerActions.peek();
+      if (queuedPlayerAction?.type === "jump" && grounded) {
+        playerActions.shift();
+        verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
+        grounded = false;
       }
-      if (!rabbit.grounded) {
-        rabbit.verticalVelocity = applyGravity(
-          rabbit.verticalVelocity,
+
+      if (!grounded) {
+        verticalVelocity = applyGravity(
+          verticalVelocity,
           DEFAULT_CHARACTER_PHYSICS,
           delta,
         );
         const verticalResult = collisionWorld.moveVertical(
-          rabbit.root.position,
-          rabbit.verticalVelocity * delta,
-          rabbit.body,
+          characterRoot.position,
+          verticalVelocity * delta,
         );
-        rabbit.root.position.set(
+        characterRoot.position.set(
           verticalResult.position.x,
           verticalResult.position.y,
           verticalResult.position.z,
         );
-        rabbit.grounded = verticalResult.grounded;
-        if (rabbit.grounded || verticalResult.hitCeiling)
-          rabbit.verticalVelocity = 0;
-        if (rabbit.root.position.z < 0) {
-          rabbit.root.position.copy(rabbit.respawnPosition);
-          rabbit.root.rotation.z = rabbit.respawnRotation;
-          rabbit.verticalVelocity = 0;
+        grounded = verticalResult.grounded;
+        if (grounded || verticalResult.hitCeiling) verticalVelocity = 0;
+
+        if (characterRoot.position.z < 0) {
+          const respawnPosition = restoreBelowVoid(
+            characterState.position,
+            characterState.respawnPosition,
+          );
+          characterState.position.copy(respawnPosition);
+          characterRoot.rotation.z = characterState.respawnRotation;
+          firstPersonYaw = characterState.respawnRotation;
+          verticalVelocity = 0;
+          grounded = true;
+        }
+      }
+
+      const activePlayerAction = playerActions.peek();
+      let movementSpeed = 0;
+      let movementAngle = (characterRoot.rotation.z * 180) / Math.PI;
+      if (activePlayerAction?.type === "move") {
+        movementSpeed = activePlayerAction.speed;
+        movementAngle = activePlayerAction.direction;
+        const direction = worldDirectionFromAngle(movementAngle);
+        const requestedDistance = Math.min(
+          activePlayerAction.distance,
+          activePlayerAction.speed * delta,
+        );
+        const moveResult = collisionWorld.move(
+          characterRoot.position,
+          {
+            x: direction.x * requestedDistance,
+            y: direction.y * requestedDistance,
+          },
+          undefined,
+          grounded ? 0.5 : 0,
+        );
+        characterRoot.position.set(
+          moveResult.position.x,
+          moveResult.position.y,
+          moveResult.position.z,
+        );
+        const movedDistance = Math.hypot(
+          characterRoot.position.x - previousPosition.x,
+          characterRoot.position.y - previousPosition.y,
+        );
+        playerActions.consumeMove(movedDistance, moveResult.blocked);
+      }
+      if (grounded)
+        grounded = collisionWorld.hasSupport(characterRoot.position);
+
+      for (const script of worldScripts) {
+        const output = script.runtime.step({
+          camera_direction: cameraAngle,
+          joystick_direction: joystickDirection,
+          joystick_velocity: Math.min(1, Math.hypot(input.x, input.y)),
+          jump_pressed: false,
+          delta_time: delta,
+          controls: controlValues,
+          sensors: {
+            player_x: characterRoot.position.x,
+            player_y: characterRoot.position.y,
+            player_z: characterRoot.position.z,
+            mob_count: rabbits.length,
+          },
+        });
+        for (const [name, visible] of Object.entries(
+          output.controlVisibility,
+        )) {
+          const element = controlElements.get(name);
+          if (element) element.hidden = !visible;
+        }
+      }
+
+      for (const rabbit of rabbits) {
+        const toPlayerX = characterRoot.position.x - rabbit.root.position.x;
+        const toPlayerY = characterRoot.position.y - rabbit.root.position.y;
+        const playerDistance = Math.hypot(toPlayerX, toPlayerY);
+        const playerDirection =
+          (Math.atan2(toPlayerY, toPlayerX) * 180) / Math.PI;
+        const forward = worldDirectionFromAngle(rabbit.direction);
+        const obstacleHeight = collisionWorld.obstacleHeight(
+          rabbit.root.position,
+          forward,
+          rabbit.body,
+        );
+        const output = rabbit.behavior.step({
+          camera_direction: 0,
+          joystick_direction: 0,
+          joystick_velocity: 0,
+          jump_pressed: false,
+          delta_time: delta,
+          controls: {},
+          sensors: {
+            player_distance: playerDistance,
+            player_direction: playerDirection,
+            obstacle_height: obstacleHeight,
+            movement_blocked: rabbit.blocked,
+            action_queue_empty: rabbit.actions.length === 0,
+          },
+        });
+        for (const action of output.actions) rabbit.actions.enqueue(action);
+        const queuedAction = rabbit.actions.peek();
+        if (queuedAction?.type === "jump" && rabbit.grounded) {
+          rabbit.actions.shift();
+          rabbit.verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
+          rabbit.grounded = false;
+        }
+        if (!rabbit.grounded) {
+          rabbit.verticalVelocity = applyGravity(
+            rabbit.verticalVelocity,
+            DEFAULT_CHARACTER_PHYSICS,
+            delta,
+          );
+          const verticalResult = collisionWorld.moveVertical(
+            rabbit.root.position,
+            rabbit.verticalVelocity * delta,
+            rabbit.body,
+          );
+          rabbit.root.position.set(
+            verticalResult.position.x,
+            verticalResult.position.y,
+            verticalResult.position.z,
+          );
+          rabbit.grounded = verticalResult.grounded;
+          if (rabbit.grounded || verticalResult.hitCeiling)
+            rabbit.verticalVelocity = 0;
+          if (rabbit.root.position.z < 0) {
+            rabbit.root.position.copy(rabbit.respawnPosition);
+            rabbit.root.rotation.z = rabbit.respawnRotation;
+            rabbit.verticalVelocity = 0;
+            rabbit.grounded = collisionWorld.hasSupport(
+              rabbit.root.position,
+              rabbit.body,
+            );
+          }
+        }
+        const previousRabbitPosition = rabbit.root.position.clone();
+        const activeAction = rabbit.actions.peek();
+        if (activeAction?.type === "move") {
+          const rabbitDirection = worldDirectionFromAngle(
+            activeAction.direction,
+          );
+          const requestedDistance = Math.min(
+            activeAction.distance,
+            activeAction.speed * delta,
+          );
+          const rabbitMove = collisionWorld.move(
+            rabbit.root.position,
+            {
+              x: rabbitDirection.x * requestedDistance,
+              y: rabbitDirection.y * requestedDistance,
+            },
+            rabbit.body,
+            rabbit.grounded ? 0.5 : 0,
+          );
+          rabbit.root.position.set(
+            rabbitMove.position.x,
+            rabbitMove.position.y,
+            rabbitMove.position.z,
+          );
+          const movedDistance = Math.hypot(
+            rabbit.root.position.x - previousRabbitPosition.x,
+            rabbit.root.position.y - previousRabbitPosition.y,
+          );
+          rabbit.actions.consumeMove(
+            movedDistance,
+            rabbitMove.blocked && rabbit.grounded,
+          );
+          rabbit.blocked = rabbitMove.blocked;
+          rabbit.direction = activeAction.direction;
+          rabbit.root.rotation.z = THREE.MathUtils.degToRad(rabbit.direction);
+        } else {
+          rabbit.blocked = false;
+        }
+        if (rabbit.grounded)
           rabbit.grounded = collisionWorld.hasSupport(
             rabbit.root.position,
             rabbit.body,
           );
-        }
-      }
-      const previousRabbitPosition = rabbit.root.position.clone();
-      const activeAction = rabbit.actions.peek();
-      if (activeAction?.type === "move") {
-        const rabbitDirection = worldDirectionFromAngle(activeAction.direction);
-        const requestedDistance = Math.min(
-          activeAction.distance,
-          activeAction.speed * delta,
-        );
-        const rabbitMove = collisionWorld.move(
-          rabbit.root.position,
-          {
-            x: rabbitDirection.x * requestedDistance,
-            y: rabbitDirection.y * requestedDistance,
-          },
-          rabbit.body,
-          rabbit.grounded ? 0.5 : 0,
-        );
-        rabbit.root.position.set(
-          rabbitMove.position.x,
-          rabbitMove.position.y,
-          rabbitMove.position.z,
-        );
-        const movedDistance = Math.hypot(
+        const rabbitDistance = Math.hypot(
           rabbit.root.position.x - previousRabbitPosition.x,
           rabbit.root.position.y - previousRabbitPosition.y,
         );
-        rabbit.actions.consumeMove(
-          movedDistance,
-          rabbitMove.blocked && rabbit.grounded,
+        const rabbitPoses = rabbit.animation.update(
+          delta,
+          delta > 0 ? rabbitDistance / delta : 0,
+          rabbitDistance,
         );
-        rabbit.blocked = rabbitMove.blocked;
-        rabbit.direction = activeAction.direction;
-        rabbit.root.rotation.z = THREE.MathUtils.degToRad(rabbit.direction);
-      } else {
-        rabbit.blocked = false;
+        for (const [id, pose] of rabbitPoses) {
+          const group = rabbit.nodeGroups.get(id)!;
+          group.position.set(pose.position.x, pose.position.y, pose.position.z);
+          group.rotation.set(
+            THREE.MathUtils.degToRad(pose.rotation.x),
+            THREE.MathUtils.degToRad(pose.rotation.y),
+            THREE.MathUtils.degToRad(pose.rotation.z),
+          );
+        }
       }
-      if (rabbit.grounded)
-        rabbit.grounded = collisionWorld.hasSupport(
-          rabbit.root.position,
-          rabbit.body,
-        );
-      const rabbitDistance = Math.hypot(
-        rabbit.root.position.x - previousRabbitPosition.x,
-        rabbit.root.position.y - previousRabbitPosition.y,
+
+      const distance = Math.hypot(
+        characterRoot.position.x - previousPosition.x,
+        characterRoot.position.y - previousPosition.y,
       );
-      const rabbitPoses = rabbit.animation.update(
+      characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
+      if (movementSpeed > 0) {
+        characterRoot.rotation.z = THREE.MathUtils.degToRad(movementAngle);
+        if (cameraMode === "first-person")
+          firstPersonYaw = characterRoot.rotation.z;
+      }
+      if (cameraMode === "third-person") {
+        const followDelta = characterRoot.position
+          .clone()
+          .sub(previousPosition);
+        camera.position.add(followDelta);
+        controls.target.add(followDelta);
+      } else if (cameraMode === "first-person") {
+        updateFirstPersonCamera();
+      }
+      const poses = animation.update(
         delta,
-        delta > 0 ? rabbitDistance / delta : 0,
-        rabbitDistance,
+        distance > 0 ? distance / delta : 0,
+        distance,
       );
-      for (const [id, pose] of rabbitPoses) {
-        const group = rabbit.nodeGroups.get(id)!;
+      for (const [id, pose] of poses) {
+        const group = nodeGroups.get(id)!;
         group.position.set(pose.position.x, pose.position.y, pose.position.z);
         group.rotation.set(
           THREE.MathUtils.degToRad(pose.rotation.x),
@@ -849,38 +997,6 @@ async function main(): Promise<void> {
           THREE.MathUtils.degToRad(pose.rotation.z),
         );
       }
-    }
-
-    const distance = Math.hypot(
-      characterRoot.position.x - previousPosition.x,
-      characterRoot.position.y - previousPosition.y,
-    );
-    characterCoordinates.textContent = `Character · X ${characterRoot.position.x.toFixed(2)}  Y ${characterRoot.position.y.toFixed(2)}  Z ${characterRoot.position.z.toFixed(2)}`;
-    if (movementSpeed > 0) {
-      characterRoot.rotation.z = THREE.MathUtils.degToRad(movementAngle);
-      if (cameraMode === "first-person")
-        firstPersonYaw = characterRoot.rotation.z;
-    }
-    if (cameraMode === "third-person") {
-      const followDelta = characterRoot.position.clone().sub(previousPosition);
-      camera.position.add(followDelta);
-      controls.target.add(followDelta);
-    } else if (cameraMode === "first-person") {
-      updateFirstPersonCamera();
-    }
-    const poses = animation.update(
-      delta,
-      distance > 0 ? distance / delta : 0,
-      distance,
-    );
-    for (const [id, pose] of poses) {
-      const group = nodeGroups.get(id)!;
-      group.position.set(pose.position.x, pose.position.y, pose.position.z);
-      group.rotation.set(
-        THREE.MathUtils.degToRad(pose.rotation.x),
-        THREE.MathUtils.degToRad(pose.rotation.y),
-        THREE.MathUtils.degToRad(pose.rotation.z),
-      );
     }
     if (cameraMode !== "first-person") controls.update();
     renderer.render(scene, camera);

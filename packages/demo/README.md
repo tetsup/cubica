@@ -92,3 +92,28 @@ joystick context variables to calculate direction and speed, then reads the
 named `jump` control. Its `control` instruction can show or hide a named control.
 The demo currently renders the `gameplay` screen; the manifest format carries a
 screen name so additional screens can be introduced independently.
+
+### Game data and save data
+
+The demo keeps the starter game YAML under `src/mocks/games` as an immutable
+initial template. `GET /api/games/{game-id}` reads the current game document;
+`POST` to the same endpoint replaces its in-memory editable copy. The template
+is not modified. The mock implementation also provides
+`GET`/`POST /api/games/{game-id}/saves/{save-id}` for independent save slots.
+
+Game data describes the authored game: manifest, world definition, entity
+spawns, assets, and behavior definitions. Save data describes one playthrough:
+world block changes, player and mob state, inventory/health, progress variables,
+and elapsed play time. The demo initializes a missing default save from the
+manifest and restores saved player and mob positions. The Save progress action
+writes the current entity positions and play time to the save API.
+
+The Edit/Game toggle now pauses simulation and hides gameplay entities and
+controls in Edit mode; the shared camera remains independent of the player.
+Game mode resumes the existing runtime state. MSW stores POST results in
+memory only, so they survive mode changes and API requests during the current
+page session, but are reset by a page reload. The API shape is intended to be
+replaceable by a persistent backend. Actual world editing tools, serialization
+of edited scene/chunk documents through the editor UI, and script access to
+shared progress variables are not implemented yet; the API and save-data model
+provide the persistence boundary for those next steps.

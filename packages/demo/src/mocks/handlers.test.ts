@@ -156,3 +156,69 @@ test("loads the playable game through its manifest", async () => {
   assert.deepEqual(game.player.spawn.position, [24, -38, 3]);
   assert.equal(game.player.spawn.rotation, 90);
 });
+
+test("stores edited game YAML independently from the checked-in starter template", async () => {
+  const updated = "version: 1\nkind: game\nid: demo-write-test\n";
+  const write = await fetch("http://cubica.test/api/games/demo-write-test", {
+    method: "POST",
+    headers: { "Content-Type": "application/yaml" },
+    body: updated,
+  });
+  assert.equal(write.status, 200);
+  const read = await fetch("http://cubica.test/api/games/demo-write-test");
+  assert.equal(await read.text(), updated);
+  const starter = await fetch("http://cubica.test/api/games/meadow-village");
+  assert.match(await starter.text(), /id: meadow-village/);
+});
+
+test("stores and retrieves save data separately from game documents", async () => {
+  const save = {
+    version: 1,
+    gameId: "meadow-village",
+    world: { blockChanges: { "1,2,3": 4 } },
+    player: {
+      position: [1, 2, 3],
+      rotation: 90,
+      health: 75,
+      inventory: { wood: 2 },
+    },
+    mobs: {},
+    variables: { rescuedVillager: true, gold: 120 },
+    playTimeSeconds: 42,
+  };
+  const missing = await fetch(
+    "http://cubica.test/api/games/meadow-village/saves/test-slot",
+  );
+  assert.equal(missing.status, 404);
+  const write = await fetch(
+    "http://cubica.test/api/games/meadow-village/saves/test-slot",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(save),
+    },
+  );
+  assert.equal(write.status, 200);
+  const read = await fetch(
+    "http://cubica.test/api/games/meadow-village/saves/test-slot",
+  );
+  assert.deepEqual(await read.json(), save);
+  const game = await fetch("http://cubica.test/api/games/meadow-village");
+  assert.match(await game.text(), /kind: game/);
+});
+
+test("rejects empty game documents and malformed save payloads", async () => {
+  const emptyGame = await fetch("http://cubica.test/api/games/empty-test", {
+    method: "POST",
+    body: "  ",
+  });
+  const malformedSave = await fetch(
+    "http://cubica.test/api/games/meadow-village/saves/bad-test",
+    {
+      method: "POST",
+      body: "not-json",
+    },
+  );
+  assert.equal(emptyGame.status, 400);
+  assert.equal(malformedSave.status, 400);
+});

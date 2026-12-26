@@ -31,6 +31,16 @@ const assets = import.meta.glob<string>("./assets/*.yaml", {
   import: "default",
 });
 
+// The checked-in YAML files are immutable starter templates. Writes are kept in
+// these maps for the lifetime of the MSW worker and never modify the templates.
+const gameDocuments = new Map(
+  Object.entries(games).map(([key, value]) => [
+    key.replace("./games/", "").replace(/\.yaml$/, ""),
+    value,
+  ]),
+);
+const saveDocuments = new Map<string, unknown>();
+
 function yamlResponse(content: string | undefined, path: string): Response {
   if (content === undefined) {
     return HttpResponse.text(`Not found: ${path}`, { status: 404 });
@@ -42,9 +52,66 @@ function yamlResponse(content: string | undefined, path: string): Response {
 
 export const handlers = [
   http.get("*/api/games/:gameId", ({ params }) => {
-    const key = `./games/${String(params.gameId)}.yaml`;
-    return yamlResponse(games[key], key);
+    const id = String(params.gameId);
+    const content = gameDocuments.get(id);
+    return yamlResponse(content, `./games/${id}.yaml`);
   }),
+  http.post("*/api/games/:gameId", async ({ params, request }) => {
+    const id = String(params.gameId);
+    const content = await request.text();
+    if (!content.trim()) {
+      return HttpResponse.json(
+        { error: "Game document must not be empty" },
+        { status: 400 },
+      );
+    }
+    if (!/^kind:\s*game\s*$/m.test(content) || !/^id:\s*.+$/m.test(content)) {
+      return HttpResponse.json(
+        { error: "Game document must declare kind: game and an id" },
+        { status: 400 },
+      );
+    }
+    gameDocuments.set(id, content);
+    return HttpResponse.json({ id, saved: true });
+  }),
+  http.get("*/api/games/:gameId/saves/:saveId", ({ params }) => {
+    const key = `${String(params.gameId)}:${String(params.saveId)}`;
+    if (!saveDocuments.has(key)) {
+      return HttpResponse.json({ error: "Save not found" }, { status: 404 });
+    }
+    return HttpResponse.json(saveDocuments.get(key) as Record<string, unknown>);
+  }),
+  http.post(
+    "*/api/games/:gameId/saves/:saveId",
+    async ({ params, request }) => {
+      const key = `${String(params.gameId)}:${String(params.saveId)}`;
+      let document: unknown;
+      try {
+        document = await request.json();
+      } catch {
+        return HttpResponse.json(
+          { error: "Save data must be valid JSON" },
+          { status: 400 },
+        );
+      }
+      if (
+        !document ||
+        typeof document !== "object" ||
+        Array.isArray(document)
+      ) {
+        return HttpResponse.json(
+          { error: "Save data must be an object" },
+          { status: 400 },
+        );
+      }
+      saveDocuments.set(key, document);
+      return HttpResponse.json({
+        gameId: params.gameId,
+        saveId: params.saveId,
+        saved: true,
+      });
+    },
+  ),
   http.get("*/api/scenes/:sceneId", ({ params }) => {
     const key = `./scenes/${String(params.sceneId)}.yaml`;
     return yamlResponse(scenes[key], key);
