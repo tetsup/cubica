@@ -25,6 +25,13 @@ import {
 } from "./scene-collision.ts";
 import { samplePointerSegment } from "./erase-stroke.ts";
 import {
+  buildPlaneCells,
+  extrudePlaneCells,
+  getPlaneAxis,
+  type PlaneAxis,
+  type PlaneFill,
+} from "./object-placement.ts";
+import {
   createInitialSaveData,
   isSaveData,
   type SaveData,
@@ -280,6 +287,14 @@ async function main(): Promise<void> {
     document.querySelector<HTMLButtonElement>("#save-world");
   const eraseBlocksButton =
     document.querySelector<HTMLButtonElement>("#erase-blocks");
+  const objectPlacementButton =
+    document.querySelector<HTMLButtonElement>("#object-placement");
+  const shapeFillButton =
+    document.querySelector<HTMLButtonElement>("#shape-fill");
+  const shapeFrameButton =
+    document.querySelector<HTMLButtonElement>("#shape-frame");
+  const shapeFinishFaceButton =
+    document.querySelector<HTMLButtonElement>("#shape-finish-face");
   const selectionHint = document.querySelector<HTMLElement>(
     "#editor-selection-hint",
   );
@@ -294,6 +309,14 @@ async function main(): Promise<void> {
   let selectedCell: [number, number, number] | undefined;
   let selectedNormal: [number, number, number] | undefined;
   let eraseMode = false;
+  let objectPlacementMode = false;
+  let objectPlacementStage = 0;
+  let objectPlacementAnchor: [number, number, number] | undefined;
+  let objectPlacementAxis: PlaneAxis | undefined;
+  let objectPlacementDirection: -1 | 1 = 1;
+  let objectPlacementPlane: [number, number, number][] = [];
+  let objectPlacementFill: PlaneFill = "fill";
+  let shapePreviewMesh: THREE.InstancedMesh | undefined;
   let erasePointerId: number | undefined;
   let lastErasePointer: { x: number; y: number } | undefined;
   let placementInterval: number | undefined;
@@ -332,7 +355,12 @@ async function main(): Promise<void> {
     worldHud?.classList.toggle("is-editing", gameMode === "edit");
     if (editorHud) editorHud.hidden = gameMode !== "edit";
     if (editorDock) editorDock.hidden = gameMode !== "edit";
-    if (hudTool) hudTool.textContent = "Ray placement";
+    if (hudTool)
+      hudTool.textContent = objectPlacementMode
+        ? `Object placement · Step ${objectPlacementStage}/4`
+        : eraseMode
+          ? "Erase"
+          : "Ray placement";
     if (hudBlock)
       hudBlock.textContent =
         paletteLabels[selectedMaterialId] ?? `Block ${selectedMaterialId}`;
@@ -372,6 +400,42 @@ async function main(): Promise<void> {
   scene.add(beamLine);
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
+  const clearShapePreview = () => {
+    if (!shapePreviewMesh) return;
+    scene.remove(shapePreviewMesh);
+    shapePreviewMesh.geometry.dispose();
+    const material = shapePreviewMesh.material;
+    if (Array.isArray(material)) material.forEach((item) => item.dispose());
+    else material.dispose();
+    shapePreviewMesh = undefined;
+  };
+  const showShapePreview = (
+    cells: readonly (readonly [number, number, number])[],
+  ) => {
+    clearShapePreview();
+    if (cells.length === 0) return;
+    const mesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1.015, 1.015, 1.015),
+      new THREE.MeshBasicMaterial({
+        color: 0x5fe3dc,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.72,
+        depthTest: false,
+      }),
+      cells.length,
+    );
+    const matrix = new THREE.Matrix4();
+    cells.forEach((cell, index) => {
+      matrix.makeTranslation(cell[0] + 0.5, cell[1] + 0.5, cell[2] + 0.5);
+      mesh.setMatrixAt(index, matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.renderOrder = 10;
+    mesh.frustumCulled = false;
+    shapePreviewMesh = mesh;
+    scene.add(mesh);
+  };
   const makePlacementMesh = (placement: WorldEditPlacement) => {
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
@@ -601,6 +665,7 @@ async function main(): Promise<void> {
     if (document.hidden) stopContinuousPlacement();
   });
   const setEraseMode = (enabled: boolean) => {
+    if (enabled && objectPlacementMode) setObjectPlacementMode(false);
     eraseMode = enabled;
     if (eraseBlocksButton) {
       eraseBlocksButton.setAttribute("aria-pressed", String(enabled));
@@ -617,7 +682,165 @@ async function main(): Promise<void> {
       lastErasePointer = undefined;
       controls.enabled = true;
     }
+    updateModeHud();
   };
+  const updateShapeFillButtons = () => {
+    for (const [button, fill] of [
+      [shapeFillButton, "fill"],
+      [shapeFrameButton, "frame"],
+    ] as const) {
+      button?.classList.toggle("is-active", objectPlacementFill === fill);
+      button?.setAttribute(
+        "aria-pressed",
+        String(objectPlacementFill === fill),
+      );
+    }
+  };
+  const setObjectPlacementMode = (enabled: boolean) => {
+    if (enabled && eraseMode) setEraseMode(false);
+    objectPlacementMode = enabled;
+    objectPlacementStage = enabled ? 1 : 0;
+    objectPlacementAnchor = undefined;
+    objectPlacementAxis = undefined;
+    objectPlacementPlane = [];
+    clearShapePreview();
+    if (objectPlacementButton) {
+      objectPlacementButton.classList.toggle("is-active", enabled);
+      objectPlacementButton.setAttribute("aria-pressed", String(enabled));
+      objectPlacementButton.textContent = enabled ? "Cancel shape" : "Shape";
+    }
+    if (shapeFillButton) shapeFillButton.hidden = !enabled;
+    if (shapeFrameButton) shapeFrameButton.hidden = !enabled;
+    if (shapeFinishFaceButton) shapeFinishFaceButton.hidden = true;
+    if (selectionHint) {
+      selectionHint.textContent = enabled
+        ? "Step 1/4 · Select the first point"
+        : "Tap a surface to aim";
+    }
+    if (hudTool) {
+      hudTool.textContent = enabled
+        ? "Object placement · Step 1/4"
+        : "Ray placement";
+    }
+    if (placeBlockButton) placeBlockButton.hidden = enabled;
+    targetPreview.visible = !enabled && Boolean(selectedCell) && !eraseMode;
+    if (enabled) beamLine.visible = false;
+    updateModeHud();
+  };
+  const commitObjectCells = (
+    cells: readonly (readonly [number, number, number])[],
+  ) => {
+    const occupied = new Set(
+      worldEditDocument.placements.map((placement) =>
+        placement.position.join(","),
+      ),
+    );
+    for (const cell of cells) {
+      const key = cell.join(",");
+      if (occupied.has(key)) continue;
+      const position: [number, number, number] = [...cell];
+      const placement: WorldEditPlacement = {
+        position,
+        materialId: selectedMaterialId,
+      };
+      worldEditDocument.placements.push(placement);
+      editorPlacements.add(makePlacementMesh(placement));
+      collisionWorld.addBox({
+        minX: position[0],
+        minY: position[1],
+        minZ: position[2],
+        maxX: position[0] + 1,
+        maxY: position[1] + 1,
+        maxZ: position[2] + 1,
+      });
+      occupied.add(key);
+    }
+    if (cells.length > 0) {
+      worldEditsDirty = true;
+      if (saveWorldButton) {
+        saveWorldButton.disabled = false;
+        saveWorldButton.textContent = "Save world";
+      }
+    }
+  };
+  const handleObjectPlacementPoint = () => {
+    if (!selectedCell || !selectedNormal) {
+      if (selectionHint) selectionHint.textContent = "Select a visible surface";
+      return;
+    }
+    if (objectPlacementStage === 1) {
+      objectPlacementAnchor = [...selectedCell];
+      objectPlacementStage = 2;
+      if (selectionHint) {
+        selectionHint.textContent =
+          "Step 2/4 · Select the plane direction; choose Fill or Frame";
+      }
+    } else if (objectPlacementStage === 2) {
+      const plane = getPlaneAxis(selectedNormal);
+      if (!plane) {
+        if (selectionHint)
+          selectionHint.textContent = "Select an axis-aligned face";
+        return;
+      }
+      objectPlacementAxis = plane.axis;
+      objectPlacementDirection = plane.direction;
+      objectPlacementStage = 3;
+      if (selectionHint) {
+        selectionHint.textContent =
+          "Step 3/4 · Select the opposite corner of the face";
+      }
+    } else if (
+      objectPlacementStage === 3 &&
+      objectPlacementAnchor &&
+      objectPlacementAxis !== undefined
+    ) {
+      objectPlacementPlane = buildPlaneCells(
+        objectPlacementAnchor,
+        selectedCell,
+        objectPlacementAxis,
+        objectPlacementFill,
+      );
+      showShapePreview(objectPlacementPlane);
+      objectPlacementStage = 4;
+      targetPreview.visible = false;
+      if (shapeFinishFaceButton) shapeFinishFaceButton.hidden = false;
+      if (selectionHint) {
+        selectionHint.textContent =
+          "Face fixed · Select the extrusion endpoint or place the face";
+      }
+    } else if (
+      objectPlacementStage === 4 &&
+      objectPlacementAxis !== undefined
+    ) {
+      const volume = extrudePlaneCells(
+        objectPlacementPlane,
+        objectPlacementAxis,
+        objectPlacementDirection,
+        selectedCell[objectPlacementAxis],
+      );
+      commitObjectCells(volume);
+      setObjectPlacementMode(false);
+    }
+    updateModeHud();
+  };
+  objectPlacementButton?.addEventListener("click", () => {
+    setObjectPlacementMode(!objectPlacementMode);
+  });
+  shapeFillButton?.addEventListener("click", () => {
+    objectPlacementFill = "fill";
+    updateShapeFillButtons();
+  });
+  shapeFrameButton?.addEventListener("click", () => {
+    objectPlacementFill = "frame";
+    updateShapeFillButtons();
+  });
+  shapeFinishFaceButton?.addEventListener("click", () => {
+    if (objectPlacementStage !== 4) return;
+    commitObjectCells(objectPlacementPlane);
+    setObjectPlacementMode(false);
+  });
+  updateShapeFillButtons();
+
   const eraseAtPointer = (clientX: number, clientY: number) => {
     const bounds = renderer.domElement.getBoundingClientRect();
     pointerNdc.set(
@@ -811,17 +1034,42 @@ async function main(): Promise<void> {
     tapStart = undefined;
     if (gameMode === "edit" && distance < 8) {
       updateEditorTarget(event.clientX, event.clientY);
+      if (objectPlacementMode) handleObjectPlacementPoint();
     }
   });
   renderer.domElement.addEventListener("pointercancel", () => {
     tapStart = undefined;
+  });
+  renderer.domElement.addEventListener("pointermove", (event) => {
+    if (
+      !objectPlacementMode ||
+      objectPlacementStage !== 4 ||
+      objectPlacementAxis === undefined
+    ) {
+      return;
+    }
+    updateEditorTarget(event.clientX, event.clientY);
+    if (selectedCell) {
+      showShapePreview(
+        extrudePlaneCells(
+          objectPlacementPlane,
+          objectPlacementAxis,
+          objectPlacementDirection,
+          selectedCell[objectPlacementAxis],
+        ),
+      );
+    }
+    targetPreview.visible = false;
   });
 
   const setGameMode = (mode: GameMode) => {
     if (gameMode === mode) return;
     gameMode = mode;
     stopContinuousPlacement();
-    if (mode === "game") setEraseMode(false);
+    if (mode === "game") {
+      setEraseMode(false);
+      setObjectPlacementMode(false);
+    }
     const running = mode === "game";
     characterRoot.visible = running;
     setRabbitsVisible(running);

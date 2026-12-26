@@ -725,3 +725,11 @@ button {
   background: #713f3b;
   color: #fff;
 }
+
+#object-placement.is-active,
+#shape-fill.is-active,
+#shape-frame.is-active {
+  border-color: #8ce5d9;
+  background: #376b69;
+  color: #fff;
+}

@@ -145,6 +145,44 @@
                 </button>
                 <button
                   class="tool-button editor-action"
+                  id="object-placement"
+                  type="button"
+                  aria-pressed="false"
+                  title="Create a rectangular face and optionally extrude it"
+                >
+                  Shape
+                </button>
+                <button
+                  class="tool-button editor-action is-active"
+                  id="shape-fill"
+                  type="button"
+                  hidden
+                  aria-pressed="true"
+                  title="Fill the selected rectangle"
+                >
+                  Fill
+                </button>
+                <button
+                  class="tool-button editor-action"
+                  id="shape-frame"
+                  type="button"
+                  hidden
+                  aria-pressed="false"
+                  title="Create only the rectangle frame"
+                >
+                  Frame
+                </button>
+                <button
+                  class="tool-button editor-action"
+                  id="shape-finish-face"
+                  type="button"
+                  hidden
+                  title="Place the selected face without extrusion"
+                >
+                  Place face
+                </button>
+                <button
+                  class="tool-button editor-action"
                   id="erase-blocks"
                   type="button"
                   aria-pressed="false"
