@@ -11,6 +11,7 @@ import {
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { combineMovementInput } from "./movement-input.ts";
+import { canEraseStrokeTarget } from "./erase-stroke.ts";
 import { worker } from "./mocks/browser";
 import {
   DEFAULT_CHARACTER_PHYSICS,
@@ -295,6 +296,7 @@ async function main(): Promise<void> {
   let eraseMode = false;
   let erasePointerId: number | undefined;
   let lastErasePointer: { x: number; y: number } | undefined;
+  let eraseStrokeTarget: string | undefined;
   let placementInterval: number | undefined;
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
@@ -614,6 +616,7 @@ async function main(): Promise<void> {
     if (!enabled) {
       erasePointerId = undefined;
       lastErasePointer = undefined;
+      eraseStrokeTarget = undefined;
       controls.enabled = true;
     }
   };
@@ -633,7 +636,19 @@ async function main(): Promise<void> {
     }
     beamLine.geometry.setFromPoints([camera.position, hit.point]);
     beamLine.visible = true;
-    if (hit.object.parent === editorPlacements) {
+    const isEditorPlacement = hit.object.parent === editorPlacements;
+    const objectId = hit.object.userData.objectId as string | undefined;
+    const targetKey = isEditorPlacement
+      ? "editor-placements"
+      : objectId
+        ? `world-object:${objectId}`
+        : undefined;
+    if (!targetKey || !canEraseStrokeTarget(eraseStrokeTarget, targetKey)) {
+      targetPreview.visible = false;
+      return;
+    }
+    eraseStrokeTarget ??= targetKey;
+    if (isEditorPlacement) {
       const mesh = hit.object as THREE.Mesh;
       const placementPosition = mesh.userData.placementPosition as
         [number, number, number] | undefined;
@@ -672,7 +687,6 @@ async function main(): Promise<void> {
             )
             .normalize()
         : new THREE.Vector3();
-      const objectId = hit.object.userData.objectId as string | undefined;
       if (!objectId) return;
       const removal = removeSceneVoxel(
         loadedScene.space,
@@ -765,6 +779,7 @@ async function main(): Promise<void> {
     event.stopImmediatePropagation();
     erasePointerId = undefined;
     lastErasePointer = undefined;
+    eraseStrokeTarget = undefined;
     controls.enabled = true;
   };
   renderer.domElement.addEventListener("pointerup", stopEraseStroke, true);
@@ -772,6 +787,7 @@ async function main(): Promise<void> {
   window.addEventListener("blur", () => {
     erasePointerId = undefined;
     lastErasePointer = undefined;
+    eraseStrokeTarget = undefined;
     controls.enabled = true;
   });
 
