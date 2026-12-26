@@ -142,6 +142,11 @@ test("loads the playable game through its manifest", async () => {
   assert.equal(game.scene.name, "Meadow Village");
   assert.equal(game.scene.space.size, 19);
   assert.equal(game.player.character.id, "human");
+  assert.equal(game.player.behavior.id, "player");
+  assert.deepEqual(
+    game.controls.map((control) => control.name),
+    ["move", "jump"],
+  );
   assert.deepEqual(game.player.spawn.position, [24, -38, 3]);
   assert.equal(game.player.spawn.rotation, 90);
 });

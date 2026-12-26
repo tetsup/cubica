@@ -45,9 +45,17 @@ so the character root rotation remains the world-facing angle. The player spawn
 
 ## Behavior runtime
 
-`BehaviorRuntime` executes a small cooperative instruction sequence once per
-frame. The player demo uses `PLAYER_CONTROL_SCRIPT` to read camera-relative
-movement input, publish a continuous world-direction/speed command, check the
-jump input, and yield until the next frame. Input angles are relative to the
-camera: forward is 0°, left is +90°, and right is -90°. The runtime adds that
-relative angle to the camera's world angle.
+`SceneLoader.loadGame()` loads the player's version-1 `kind: behavior` YAML
+program alongside the character, plus named input controls from the game
+manifest. `BehaviorRuntime` owns per-character variables and evaluates the
+program's `on: tick` function each frame. The initial instruction set supports
+`set`, arithmetic expressions (`sum`, `subtract`, `multiply`), named `input`
+references, `if`, `move`, `jump`, control visibility, and `yield`.
+
+The engine supplies read-only context values such as `camera_direction`,
+`joystick_direction`, `joystick_velocity`, `jump_pressed`, and `delta_time`.
+Scripts calculate movement using ordinary expressions and publish it through
+`move`; input devices themselves are declared in the game manifest by name,
+type, screen, and normalized position. A script can read a named device's
+properties and change its visibility without knowing its UI implementation.
+The player example is stored in `packages/demo/src/mocks/behaviors/player.yaml`.

@@ -2,8 +2,32 @@ version: 1
 kind: game
 id: meadow-village
 scene: ../scenes/meadow-village
+controls:
+  - name: move
+    type: joystick
+    screen: gameplay
+    position: { x: 0.13, y: 0.82 }
+  - name: jump
+    type: button
+    screen: gameplay
+    position: { x: 0.87, y: 0.82 }
+    label: Jump
 player:
   character: ../characters/human
+  behavior: ../behaviors/player
   spawn:
     position: [24, -38, 3]
     rotation: 90
+mobs:
+  - id: rabbit-1
+    character: ../characters/rabbit
+    behavior: ../behaviors/rabbit
+    spawn:
+      position: [18, -26, 3]
+      rotation: 0
+  - id: rabbit-2
+    character: ../characters/rabbit
+    behavior: ../behaviors/rabbit
+    spawn:
+      position: [22, -29, 3]
+      rotation: 180

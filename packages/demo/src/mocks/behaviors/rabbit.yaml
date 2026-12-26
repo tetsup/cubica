@@ -1,0 +1,138 @@
+version: 1
+kind: behavior
+id: rabbit
+variables:
+  direction: 0
+  speed: 2
+  escape_timer: 0
+  initialized: false
+functions:
+  - on: tick
+    interval: 0.2
+    sequences:
+      - if:
+          condition:
+            equals: [initialized, false]
+          sequences:
+            - set:
+                initialized: true
+                direction:
+                  random: [0, 360]
+      - set:
+          escape_timer:
+            subtract: [escape_timer, 0.2]
+      - if:
+          condition:
+            greater_than:
+              - sensor: obstacle_height
+              - 0
+          sequences:
+            - if:
+                condition:
+                  equals:
+                    - sensor: action_queue_empty
+                    - true
+                sequences:
+                  - if:
+                      condition:
+                        less_than:
+                          - sensor: obstacle_height
+                          - 1.5
+                      sequences:
+                        - enqueue:
+                            jump: {}
+                  - if:
+                      condition:
+                        greater_than_or_equal:
+                          - sensor: obstacle_height
+                          - 1.5
+                      sequences:
+                        - set:
+                            direction:
+                              random: [0, 360]
+                  - enqueue:
+                      move:
+                        direction: direction
+                        distance: 2
+                        speed: speed
+      - if:
+          condition:
+            equals:
+              - sensor: movement_blocked
+              - true
+          sequences:
+            - if:
+                condition:
+                  equals:
+                    - sensor: obstacle_height
+                    - 0
+                sequences:
+                  - if:
+                      condition:
+                        equals:
+                          - sensor: action_queue_empty
+                          - true
+                      sequences:
+                        - set:
+                            direction:
+                              random: [0, 360]
+                        - enqueue:
+                            move:
+                              direction: direction
+                              distance: 2
+                              speed: speed
+      - if:
+          condition:
+            less_than:
+              - sensor: player_distance
+              - 6
+          sequences:
+            - if:
+                condition:
+                  equals:
+                    - sensor: action_queue_empty
+                    - true
+                sequences:
+                  - set:
+                      escape_timer: 2
+                      direction:
+                        sum:
+                          - sensor: player_direction
+                          - 180
+                      speed: 4
+                  - enqueue:
+                      move:
+                        direction: direction
+                        distance: 2.5
+                        speed: speed
+  - on: tick
+    interval: 1.4
+    sequences:
+      - if:
+          condition:
+            greater_than_or_equal:
+              - sensor: player_distance
+              - 6
+          sequences:
+            - if:
+                condition:
+                  less_than:
+                    - escape_timer
+                    - 0.1
+                sequences:
+                  - if:
+                      condition:
+                        equals:
+                          - sensor: action_queue_empty
+                          - true
+                      sequences:
+                        - set:
+                            direction:
+                              random: [0, 360]
+                            speed:
+                              random: [1.5, 3]
+                        - enqueue:
+                            move:
+                              direction: direction
+                              distance: 2.5
+                              speed: speed

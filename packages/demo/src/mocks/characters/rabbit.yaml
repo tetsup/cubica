@@ -1,0 +1,27 @@
+version: 1
+kind: character
+id: rabbit
+nodes:
+  - id: root
+    position: [0, 0, 0]
+    asset: ../assets/rabbit-body
+    assetOffset: [-6, -4, 0]
+motions:
+  - id: hop
+    activation:
+      type: moving
+      minSpeed: 0.05
+    duration: 0.5
+    loop: true
+    playback: movement
+    cycleDistance: 1.8
+    tracks:
+      - target: root
+        property: position
+        keyframes:
+          - time: 0
+            value: [0, 0, 0]
+          - time: 0.25
+            value: [0, 0, 0.8]
+          - time: 0.5
+            value: [0, 0, 0]

@@ -261,6 +261,38 @@ export class BlockCollisionWorld {
     };
   }
 
+  obstacleHeight(
+    position: CharacterPosition,
+    direction: CharacterDisplacement,
+    body: CharacterBody = DEFAULT_CHARACTER_BODY,
+    lookAhead = 0.8,
+  ): number {
+    const length = Math.hypot(direction.x, direction.y);
+    if (length <= EPSILON || !Number.isFinite(lookAhead) || lookAhead <= 0)
+      return 0;
+    const center = {
+      x: position.x + (direction.x / length) * (body.width / 2 + lookAhead),
+      y: position.y + (direction.y / length) * (body.depth / 2 + lookAhead),
+    };
+    const bounds: CollisionBox = {
+      minX: center.x - body.width / 2,
+      maxX: center.x + body.width / 2,
+      minY: center.y - body.depth / 2,
+      maxY: center.y + body.depth / 2,
+      minZ: position.z + EPSILON,
+      maxZ: position.z + body.height,
+    };
+    return this.query(bounds).reduce((height, box) => {
+      if (
+        !overlapsHorizontal(bounds, box) ||
+        box.maxZ <= position.z + EPSILON ||
+        box.minZ >= position.z + body.height
+      )
+        return height;
+      return Math.max(height, box.maxZ - position.z);
+    }, 0);
+  }
+
   hasSupport(
     position: CharacterPosition,
     body: CharacterBody = DEFAULT_CHARACTER_BODY,
