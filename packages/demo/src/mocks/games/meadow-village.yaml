@@ -18,3 +18,16 @@ player:
   spawn:
     position: [24, -38, 3]
     rotation: 90
+mobs:
+  - id: rabbit-1
+    character: ../characters/rabbit
+    behavior: ../behaviors/rabbit
+    spawn:
+      position: [18, -26, 3]
+      rotation: 0
+  - id: rabbit-2
+    character: ../characters/rabbit
+    behavior: ../behaviors/rabbit
+    spawn:
+      position: [22, -29, 3]
+      rotation: 180

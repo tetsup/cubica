@@ -42,9 +42,24 @@ export type LoadedControl = {
   label?: string;
 };
 
+export type LoadedMob = {
+  id: string;
+  behavior: BehaviorDocument;
+  character: CharacterDefinition;
+  spawn: { position: [number, number, number]; rotation: number };
+};
+
+export type LoadedWorldScript = {
+  name: string;
+  target: "world";
+  program: BehaviorDocument;
+};
+
 export type LoadedGame = {
   id: string;
   controls: LoadedControl[];
+  mobs: LoadedMob[];
+  scripts: LoadedWorldScript[];
   player: {
     behavior: BehaviorDocument;
     character: CharacterDefinition;
@@ -132,6 +147,13 @@ type GameDocument = {
     behavior: string;
     spawn: { position: [number, number, number]; rotation?: number };
   };
+  mobs?: Array<{
+    id: string;
+    character: string;
+    behavior: string;
+    spawn: { position: [number, number, number]; rotation?: number };
+  }>;
+  scripts?: Array<{ name: string; target: "world"; script: string }>;
 };
 
 type SceneDocument = {
@@ -273,11 +295,62 @@ export class SceneLoader {
       throw new TypeError("Player spawn rotation must be a finite number");
     }
 
-    const [scene, character, behavior] = await Promise.all([
+    const [scene, character, behavior, mobs, scripts] = await Promise.all([
       this.load(new URL(document.scene, url).toString()),
       this.loadCharacter(new URL(document.player.character, url).toString()),
       this.loadBehavior(new URL(document.player.behavior, url).toString()),
+      Promise.all(
+        (document.mobs ?? []).map(async (mob): Promise<LoadedMob> => {
+          if (!mob.id || !mob.character || !mob.behavior || !mob.spawn)
+            throw new TypeError(
+              "Mob definitions require id, character, behavior, and spawn",
+            );
+          assertTuple(mob.spawn.position, 3, `Mob ${mob.id} spawn position`);
+          const rotation = mob.spawn.rotation ?? 0;
+          if (!Number.isFinite(rotation))
+            throw new TypeError(`Mob ${mob.id} spawn rotation must be finite`);
+          const [mobCharacter, mobBehavior] = await Promise.all([
+            this.loadCharacter(new URL(mob.character, url).toString()),
+            this.loadBehavior(new URL(mob.behavior, url).toString()),
+          ]);
+          return {
+            id: mob.id,
+            character: mobCharacter,
+            behavior: mobBehavior,
+            spawn: { position: [...mob.spawn.position], rotation },
+          };
+        }),
+      ),
+      Promise.all(
+        (document.scripts ?? []).map(
+          async (script): Promise<LoadedWorldScript> => {
+            if (!script.name || script.target !== "world" || !script.script)
+              throw new TypeError(
+                "World scripts require a name, target, and script path",
+              );
+            return {
+              name: script.name,
+              target: script.target,
+              program: await this.loadBehavior(
+                new URL(script.script, url).toString(),
+              ),
+            };
+          },
+        ),
+      ),
     ]);
+    const mobIds = new Set<string>();
+    for (const mob of mobs) {
+      if (mobIds.has(mob.id))
+        throw new TypeError(`Duplicate mob id: ${mob.id}`);
+      mobIds.add(mob.id);
+    }
+    const scriptNames = new Set<string>();
+    for (const script of scripts) {
+      if (scriptNames.has(script.name))
+        throw new TypeError(`Duplicate world script name: ${script.name}`);
+      scriptNames.add(script.name);
+    }
     const controlNames = new Set<string>();
     for (const control of document.controls) {
       if (
@@ -300,6 +373,8 @@ export class SceneLoader {
       id: document.id,
       scene,
       controls: document.controls,
+      mobs,
+      scripts,
       player: {
         behavior,
         character,

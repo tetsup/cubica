@@ -50,6 +50,7 @@ const input = (
   jump_pressed: false,
   delta_time: 1 / 60,
   controls: { move: { direction: 0, velocity: 0 }, jump: { pressed: false } },
+  sensors: {},
   ...overrides,
 });
 
@@ -141,5 +142,152 @@ test("changes visibility of named manifest controls", () => {
   assert.deepEqual(
     new BehaviorRuntime(visibility).step(input()).controlVisibility,
     { jump: false },
+  );
+});
+
+test("runs independent tick functions at their configured intervals", () => {
+  const scheduled: BehaviorDocument = {
+    ...program,
+    functions: [
+      {
+        on: "tick",
+        interval: 0.2,
+        sequences: [
+          { set: { speed: { sum: ["speed", 1] } } },
+          { move: { direction: "direction", speed: "speed" } },
+        ],
+      },
+      {
+        on: "tick",
+        interval: 0.5,
+        sequences: [
+          { set: { direction: { sum: ["direction", 10] } } },
+          { move: { direction: "direction", speed: "speed" } },
+        ],
+      },
+    ],
+  };
+  const runtime = new BehaviorRuntime(scheduled);
+  assert.equal(runtime.step(input({ delta_time: 0.1 })).movement.speed, 0);
+  assert.equal(runtime.step(input({ delta_time: 0.1 })).movement.speed, 1);
+  runtime.step(input({ delta_time: 0.1 }));
+  assert.equal(runtime.step(input({ delta_time: 0.1 })).movement.speed, 2);
+  const halfSecond = runtime.step(input({ delta_time: 0.1 }));
+  assert.equal(halfSecond.movement.speed, 2);
+  assert.equal(halfSecond.movement.directionAngle, 10);
+  assert.equal(runtime.step(input({ delta_time: 0.1 })).movement.speed, 3);
+});
+
+test("evaluates world sensors, comparisons, and bounded random expressions", () => {
+  const sensorProgram: BehaviorDocument = {
+    ...program,
+    functions: [
+      {
+        on: "tick",
+        sequences: [
+          {
+            if: {
+              condition: {
+                less_than: [{ sensor: "player_distance" }, 6],
+              },
+              sequences: [
+                {
+                  set: {
+                    direction: { random: [180, 360] },
+                    speed: 4,
+                  },
+                },
+              ],
+            },
+          },
+          { move: { direction: "direction", speed: "speed" } },
+        ],
+      },
+    ],
+  };
+  const output = new BehaviorRuntime(sensorProgram).step(
+    input({ sensors: { player_distance: 3 } }),
+  );
+  assert.ok(output.movement.directionAngle >= 180);
+  assert.ok(output.movement.directionAngle <= 360);
+  assert.equal(output.movement.speed, 4);
+});
+
+test("rejects invalid behavior function intervals", () => {
+  const invalid: BehaviorDocument = {
+    ...program,
+    functions: [{ on: "tick", interval: 0, sequences: [] }],
+  };
+  assert.throws(() => new BehaviorRuntime(invalid), /tick interval/);
+});
+
+test("supports a per-instance phase offset for staggered behavior schedules", () => {
+  const scheduled: BehaviorDocument = {
+    ...program,
+    functions: [
+      {
+        on: "tick",
+        interval: 1,
+        sequences: [{ move: { direction: 0, speed: 1 } }],
+      },
+    ],
+  };
+  const runtime = new BehaviorRuntime(scheduled, 0.5);
+  assert.equal(runtime.step(input({ delta_time: 0.4 })).movement.speed, 0);
+  assert.equal(runtime.step(input({ delta_time: 0.1 })).movement.speed, 1);
+});
+
+test("emits resolved low-level actions instead of deferred expressions", () => {
+  const queued: BehaviorDocument = {
+    ...program,
+    functions: [
+      {
+        on: "tick",
+        sequences: [
+          { set: { direction: 90, speed: 2 } },
+          {
+            enqueue: {
+              move: { direction: "direction", distance: 3, speed: "speed" },
+            },
+          },
+          { enqueue: { jump: {} } },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(new BehaviorRuntime(queued).step(input()).actions, [
+    { type: "move", direction: 90, distance: 3, speed: 2 },
+    { type: "jump" },
+  ]);
+});
+
+test("does not enqueue more than one action after an action-queue-empty check", () => {
+  const queued: BehaviorDocument = {
+    ...program,
+    functions: [
+      {
+        on: "tick",
+        sequences: [
+          {
+            if: {
+              condition: { sensor: "action_queue_empty" },
+              sequences: [{ enqueue: { jump: {} } }],
+            },
+          },
+          {
+            if: {
+              condition: { sensor: "action_queue_empty" },
+              sequences: [{ enqueue: { jump: {} } }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  assert.equal(
+    new BehaviorRuntime(queued).step(
+      input({ sensors: { action_queue_empty: true } }),
+    ).actions.length,
+    1,
   );
 });

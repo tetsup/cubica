@@ -281,3 +281,82 @@ player:
     /Player spawn position/,
   );
 });
+
+test("loads fixed mob instances and world-targeted scripts from a game manifest", async () => {
+  const game = `version: 1
+kind: game
+id: test-game
+scene: ../scenes/scene.yaml
+controls: []
+player:
+  character: ../characters/player.yaml
+  behavior: ../behaviors/player.yaml
+  spawn:
+    position: [0, 0, 3]
+mobs:
+  - id: rabbit-a
+    character: ../characters/rabbit.yaml
+    behavior: ../behaviors/rabbit.yaml
+    spawn:
+      position: [4, 5, 3]
+      rotation: 90
+scripts:
+  - name: world-rules
+    target: world
+    script: ../behaviors/world.yaml
+`;
+  const scene = `version: 1
+name: Empty scene
+camera:
+  position: [4, 5, 6]
+  target: [0, 0, 0]
+  fov: 50
+  near: 0.1
+  far: 100
+space:
+  objects: []
+`;
+  const character = `version: 1
+kind: character
+id: test-character
+nodes:
+  - id: root
+    position: [0, 0, 0]
+motions: []
+`;
+  const behavior = `version: 1
+kind: behavior
+id: test-behavior
+variables: {}
+functions: []
+`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("game.yaml")) return response(game);
+    if (url.endsWith("scene.yaml")) return response(scene);
+    if (url.includes("/characters/")) return response(character);
+    if (url.includes("/behaviors/")) return response(behavior);
+    return response("missing", 404);
+  });
+  const loaded = await loader.loadGame("https://example.test/games/game.yaml");
+  assert.deepEqual(
+    loaded.mobs.map((mob) => mob.id),
+    ["rabbit-a"],
+  );
+  assert.deepEqual(loaded.mobs[0]?.spawn, {
+    position: [4, 5, 3],
+    rotation: 90,
+  });
+  assert.deepEqual(loaded.scripts, [
+    {
+      name: "world-rules",
+      target: "world",
+      program: {
+        version: 1,
+        kind: "behavior",
+        id: "test-behavior",
+        variables: {},
+        functions: [],
+      },
+    },
+  ]);
+});

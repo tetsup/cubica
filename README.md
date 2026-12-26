@@ -21,3 +21,31 @@ Run these commands from the repository root:
 - `pnpm format:check` — verify formatting.
 - `pnpm demo:dev` — start the demo app locally.
 - `pnpm demo:build` — type-check and build the demo app.
+
+## Game manifests and behavior scripts
+
+A game manifest can define fixed mob instances under `mobs`. Each instance points to
+its character and behavior documents and owns an independent behavior runtime and
+action queue. Player input and mob AI both produce the same resolved low-level
+move/jump actions; the frame loop only executes those actions. The same behavior
+document can therefore be reused by multiple instances without sharing their
+variables or scheduling state.
+
+```yaml
+mobs:
+  - id: rabbit-1
+    character: ../characters/rabbit
+    behavior: ../behaviors/rabbit
+    spawn:
+      position: [18, -26, 3]
+      rotation: 0
+```
+
+World-scoped programs can be registered separately under `scripts` with
+`target: world`. Behavior functions run on `tick`; an optional `interval` schedules
+that function independently of the render frame rate. Intervals can be phase-shifted
+per runtime instance to avoid synchronizing every mob's decisions. Behavior
+expressions support arithmetic, comparisons, random ranges, named control inputs,
+and world sensors. `enqueue` resolves expressions immediately and emits FIFO-ready
+low-level move or jump actions; the character action queue does not retain script
+variables or expressions.

@@ -257,3 +257,29 @@ test("restores a character below the void to its respawn position", () => {
     z: 0,
   });
 });
+
+test("reports the height of an obstacle in front of a character", () => {
+  const body = { width: 1, depth: 1, height: 2 };
+  const oneBlock = new BlockCollisionWorld([box(1, -1, 0, 2, 1, 1)]);
+  const twoBlocks = new BlockCollisionWorld([box(1, -1, 0, 2, 1, 2)]);
+  assert.equal(
+    oneBlock.obstacleHeight({ x: 0, y: 0, z: 0 }, { x: 1, y: 0 }, body),
+    1,
+  );
+  assert.equal(
+    twoBlocks.obstacleHeight({ x: 0, y: 0, z: 0 }, { x: 1, y: 0 }, body),
+    2,
+  );
+});
+
+test("ignores overhead blocks when measuring a forward obstacle", () => {
+  const world = new BlockCollisionWorld([box(1, -1, 3, 2, 1, 4)]);
+  assert.equal(
+    world.obstacleHeight(
+      { x: 0, y: 0, z: 0 },
+      { x: 1, y: 0 },
+      { width: 1, depth: 1, height: 2 },
+    ),
+    0,
+  );
+});

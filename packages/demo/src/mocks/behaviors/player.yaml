@@ -21,14 +21,19 @@ functions:
                   name: move
                   property: velocity
               - 5
-      - move:
-          direction: direction
-          speed: speed
+      - if:
+          condition: jump_pressed
+          sequences:
+            - enqueue:
+                jump: {}
       - if:
           condition:
-            input:
-              name: jump
-              property: pressed
+            greater_than: [speed, 0]
           sequences:
-            - jump: {}
+            - enqueue:
+                move:
+                  direction: direction
+                  distance:
+                    multiply: [speed, delta_time]
+                  speed: speed
       - yield: {}
