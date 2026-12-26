@@ -319,7 +319,8 @@ async function main(): Promise<void> {
   };
   let grounded = collisionWorld.hasSupport(characterState.position);
   const jumpButton = document.querySelector<HTMLButtonElement>("#jump-button");
-  jumpButton?.addEventListener("click", () => {
+  jumpButton?.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
     jumpRequested = true;
   });
   const movementKeys = new Set([
