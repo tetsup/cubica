@@ -158,7 +158,7 @@
                   type="button"
                   hidden
                   aria-pressed="true"
-                  title="Fill the selected rectangle"
+                  title="Fill the selected range"
                 >
                   Fill
                 </button>
@@ -168,18 +168,25 @@
                   type="button"
                   hidden
                   aria-pressed="false"
-                  title="Create only the rectangle frame"
+                  title="Create only the boundary of the selected range"
                 >
                   Frame
                 </button>
                 <button
                   class="tool-button editor-action"
-                  id="shape-finish-face"
+                  id="shape-apply"
                   type="button"
                   hidden
-                  title="Place the selected face without extrusion"
                 >
-                  Place face
+                  Apply
+                </button>
+                <button
+                  class="tool-button editor-action"
+                  id="shape-cancel"
+                  type="button"
+                  hidden
+                >
+                  Cancel
                 </button>
                 <button
                   class="tool-button editor-action"
@@ -197,6 +204,30 @@
                   disabled
                 >
                   Save world
+                </button>
+              </div>
+              <div class="shape-axis-menu" id="shape-axis-menu" hidden>
+                <span>RANGE</span>
+                <button type="button" class="tool-button" data-shape-axis="x">
+                  X
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="y">
+                  Y
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="z">
+                  Z
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="xy">
+                  XY
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="yz">
+                  YZ
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="xz">
+                  XZ
+                </button>
+                <button type="button" class="tool-button" data-shape-axis="xyz">
+                  XYZ
                 </button>
               </div>
             </div>
