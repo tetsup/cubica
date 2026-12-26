@@ -31,8 +31,23 @@ chunk size is 32 × 32 blocks; each chunk is divided into 16-block-high sections
 The engine uses a right-handed Z-up coordinate system. X and Y span the
 horizontal plane, and positive Z is height. Voxel-grid coordinates, placement
 transforms, object transforms, and scene camera coordinates use this convention.
-`WORLD_UP` exports the canonical up direction for rendering integrations.
+`WORLD_UP` exports the canonical up direction for rendering integrations. World
+angles are degrees measured counterclockwise from +X (+X = 0°, +Y = 90°).
+Character facing and camera heading use this same convention. Three.js rotations
+are converted to radians at the renderer boundary. Character models whose local
+forward axis is +Y are mounted below a visual pivot with a fixed -90° Z rotation,
+so the character root rotation remains the world-facing angle. The player spawn
+`rotation` in a game manifest is also a world angle in degrees.
 
 ## Characters and motion clips
 
 `SceneLoader.loadCharacter()` loads a version-1 `kind: character` YAML document and its referenced voxel assets. Skeleton nodes use parent-relative positions and Euler rotations (degrees); optional `assetOffset` positions each node's voxel part relative to its joint. Motion clips target any node's `position` or `rotation`, interpolate YAML keyframes, and can activate continuously or while moving. `playback: movement` advances the clip from travelled distance, while `playback: time` advances it from elapsed seconds. `CharacterAnimationPlayer` evaluates clip poses independently of rendering and character world movement.
+
+## Behavior runtime
+
+`BehaviorRuntime` executes a small cooperative instruction sequence once per
+frame. The player demo uses `PLAYER_CONTROL_SCRIPT` to read camera-relative
+movement input, publish a continuous world-direction/speed command, check the
+jump input, and yield until the next frame. Input angles are relative to the
+camera: forward is 0°, left is +90°, and right is -90°. The runtime adds that
+relative angle to the camera's world angle.

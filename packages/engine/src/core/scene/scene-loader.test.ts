@@ -183,3 +183,63 @@ motions:
   assert.equal(definition.nodes[1]?.assetOffset?.x, -1);
   assert.equal(definition.motions[0]?.tracks[0]?.target, "torso");
 });
+
+test("loads a game manifest and resolves its scene and player resources", async () => {
+  const game = `version: 1
+kind: game
+id: test-game
+scene: ../scenes/scene.yaml
+player:
+  character: ../characters/human.yaml
+  spawn:
+    position: [12, -4, 3]
+    rotation: 1.25
+`;
+  const character = `version: 1
+kind: character
+id: human
+nodes:
+  - id: root
+    position: [0, 0, 0]
+motions: []
+`;
+  const requests: string[] = [];
+  const loader = new SceneLoader(async (url) => {
+    requests.push(url);
+    if (url.endsWith("game.yaml")) return response(game);
+    if (url.endsWith("scene.yaml")) return response(sceneYaml);
+    if (url.endsWith("human.yaml")) return response(character);
+    if (url.endsWith("assembly.yaml")) return response(assemblyYaml);
+    if (url.endsWith("component.yaml")) return response(componentYaml);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+
+  const loaded = await loader.loadGame("https://example.test/games/game.yaml");
+  assert.equal(loaded.id, "test-game");
+  assert.equal(loaded.scene.name, "Test scene");
+  assert.equal(loaded.player.character.id, "human");
+  assert.deepEqual(loaded.player.spawn, {
+    position: [12, -4, 3],
+    rotation: 1.25,
+  });
+  assert.ok(requests.includes("https://example.test/scenes/scene.yaml"));
+  assert.ok(requests.includes("https://example.test/characters/human.yaml"));
+});
+
+test("rejects invalid player spawn values in a game manifest", async () => {
+  const invalid = `version: 1
+kind: game
+id: test-game
+scene: ../scenes/scene.yaml
+player:
+  character: ../characters/human.yaml
+  spawn:
+    position: [0, 0]
+`;
+  const loader = new SceneLoader(async () => response(invalid));
+  await assert.rejects(
+    loader.loadGame("https://example.test/games/game.yaml"),
+    /Player spawn position/,
+  );
+});

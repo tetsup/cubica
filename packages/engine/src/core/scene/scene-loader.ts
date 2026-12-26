@@ -33,6 +33,19 @@ export type LoadedScene = {
   space: Space;
 };
 
+export type LoadedGame = {
+  id: string;
+  scene: LoadedScene;
+  player: {
+    character: CharacterDefinition;
+    spawn: {
+      position: [number, number, number];
+      /** World-facing angle in degrees, counterclockwise from +X. */
+      rotation: number;
+    };
+  };
+};
+
 type GridAsset = {
   version: 1;
   kind: "voxel-grid";
@@ -99,6 +112,20 @@ type CharacterDocument = {
       }>;
     }>;
   }>;
+};
+
+type GameDocument = {
+  version: 1;
+  kind: "game";
+  id: string;
+  scene: string;
+  player: {
+    character: string;
+    spawn: {
+      position: [number, number, number];
+      rotation?: number;
+    };
+  };
 };
 
 type SceneDocument = {
@@ -217,6 +244,42 @@ export class SceneLoader {
 
   constructor(fetchText: FetchText = (url) => fetch(url)) {
     this.fetchText = fetchText;
+  }
+
+  /** Loads a game manifest and all resources required for its initial playable state. */
+  async loadGame(url: string): Promise<LoadedGame> {
+    const document = await this.fetchYaml<GameDocument>(url);
+    if (
+      document.version !== 1 ||
+      document.kind !== "game" ||
+      !document.id ||
+      !document.scene ||
+      !document.player?.character ||
+      !document.player.spawn
+    ) {
+      throw new TypeError("Invalid game manifest");
+    }
+    assertTuple(document.player.spawn.position, 3, "Player spawn position");
+    const rotation = document.player.spawn.rotation ?? 0;
+    if (!Number.isFinite(rotation)) {
+      throw new TypeError("Player spawn rotation must be a finite number");
+    }
+
+    const [scene, character] = await Promise.all([
+      this.load(new URL(document.scene, url).toString()),
+      this.loadCharacter(new URL(document.player.character, url).toString()),
+    ]);
+    return {
+      id: document.id,
+      scene,
+      player: {
+        character,
+        spawn: {
+          position: [...document.player.spawn.position],
+          rotation,
+        },
+      },
+    };
   }
 
   async load(url: string): Promise<LoadedScene> {

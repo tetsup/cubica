@@ -1,0 +1,9 @@
+version: 1
+kind: game
+id: meadow-village
+scene: ../scenes/meadow-village
+player:
+  character: ../characters/human
+  spawn:
+    position: [24, -38, 3]
+    rotation: 90
