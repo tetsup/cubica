@@ -23,6 +23,7 @@ import {
   buildSceneCollisionWorld,
   removeSceneVoxel,
 } from "./scene-collision.ts";
+import { samplePointerSegment } from "./erase-stroke.ts";
 import {
   createInitialSaveData,
   isSaveData,
@@ -744,17 +745,11 @@ async function main(): Promise<void> {
         x: event.clientX,
         y: event.clientY,
       };
-      const distance = Math.hypot(
-        event.clientX - previous.x,
-        event.clientY - previous.y,
-      );
-      const steps = Math.max(1, Math.ceil(distance / 8));
-      for (let step = 1; step <= steps; step += 1) {
-        const progress = step / steps;
-        eraseAtPointer(
-          previous.x + (event.clientX - previous.x) * progress,
-          previous.y + (event.clientY - previous.y) * progress,
-        );
+      for (const point of samplePointerSegment(previous, {
+        x: event.clientX,
+        y: event.clientY,
+      })) {
+        eraseAtPointer(point.x, point.y);
       }
       lastErasePointer = { x: event.clientX, y: event.clientY };
     },
