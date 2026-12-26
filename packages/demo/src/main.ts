@@ -18,7 +18,11 @@ import {
   jumpVelocity,
   restoreBelowVoid,
 } from "./block-collision.ts";
-import { buildSceneCollisionWorld } from "./scene-collision.ts";
+import {
+  applySceneVoxelRemoval,
+  buildSceneCollisionWorld,
+  removeSceneVoxel,
+} from "./scene-collision.ts";
 import {
   createInitialSaveData,
   isSaveData,
@@ -135,9 +139,13 @@ async function main(): Promise<void> {
     storedWorldEdits,
   )
     ? storedWorldEdits
-    : { version: 1, placements: [] };
+    : { version: 1, placements: [], removals: [] };
   let worldEditsDirty = false;
   const loadedScene = loadedGame.scene;
+  worldEditDocument.removals ??= [];
+  for (const removal of worldEditDocument.removals) {
+    applySceneVoxelRemoval(loadedScene.space, removal);
+  }
   const characterDefinition = loadedGame.player.character;
   document.querySelector("#scene-name")!.textContent = loadedScene.name;
 
@@ -187,36 +195,51 @@ async function main(): Promise<void> {
   const editorPlacements = new THREE.Group();
   editorPlacements.name = "editor-world-placements";
   scene.add(editorPlacements);
-  for (const chunk of loadedScene.space.chunksView) {
-    for (const section of chunk.sectionsView) {
-      for (const item of section.build()) {
-        const mesh = createThreeMesh(item.mesh, materialForId);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        mesh.position.set(
-          item.transform.position.x,
-          item.transform.position.y,
-          item.transform.position.z,
-        );
-        mesh.quaternion.set(
-          item.transform.rotation.x,
-          item.transform.rotation.y,
-          item.transform.rotation.z,
-          item.transform.rotation.w,
-        );
-        mesh.scale.set(
-          item.transform.scale.x,
-          item.transform.scale.y,
-          item.transform.scale.z,
-        );
-        mesh.userData.objectId = item.objectId;
-        mesh.userData.section = `${chunk.x},${chunk.y},${section.z}`;
-        world.add(mesh);
+  const rebuildWorldMeshes = () => {
+    for (const child of world.children) {
+      child.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          const materials = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
+          materials.forEach((material) => material.dispose());
+        }
+      });
+    }
+    world.clear();
+    for (const chunk of loadedScene.space.chunksView) {
+      for (const section of chunk.sectionsView) {
+        for (const item of section.build()) {
+          const mesh = createThreeMesh(item.mesh, materialForId);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.position.set(
+            item.transform.position.x,
+            item.transform.position.y,
+            item.transform.position.z,
+          );
+          mesh.quaternion.set(
+            item.transform.rotation.x,
+            item.transform.rotation.y,
+            item.transform.rotation.z,
+            item.transform.rotation.w,
+          );
+          mesh.scale.set(
+            item.transform.scale.x,
+            item.transform.scale.y,
+            item.transform.scale.z,
+          );
+          mesh.userData.objectId = item.objectId;
+          mesh.userData.section = `${chunk.x},${chunk.y},${section.z}`;
+          world.add(mesh);
+        }
       }
     }
-  }
+  };
+  rebuildWorldMeshes();
 
-  const collisionWorld = buildSceneCollisionWorld(loadedScene.space);
+  let collisionWorld = buildSceneCollisionWorld(loadedScene.space);
 
   const characterRoot = new THREE.Group();
   characterRoot.name = "player-character";
@@ -610,47 +633,85 @@ async function main(): Promise<void> {
     }
     beamLine.geometry.setFromPoints([camera.position, hit.point]);
     beamLine.visible = true;
-    if (hit.object.parent !== editorPlacements) {
-      targetPreview.visible = false;
+    if (hit.object.parent === editorPlacements) {
+      const mesh = hit.object as THREE.Mesh;
+      const placementPosition = mesh.userData.placementPosition as
+        [number, number, number] | undefined;
+      if (!placementPosition) return;
+      const placementIndex = worldEditDocument.placements.findIndex(
+        (placement) =>
+          placement.position[0] === placementPosition[0] &&
+          placement.position[1] === placementPosition[1] &&
+          placement.position[2] === placementPosition[2],
+      );
+      if (placementIndex < 0) return;
+      editorPlacements.remove(mesh);
+      worldEditDocument.placements.splice(placementIndex, 1);
+      collisionWorld.removeBox({
+        minX: placementPosition[0],
+        minY: placementPosition[1],
+        minZ: placementPosition[2],
+        maxX: placementPosition[0] + 1,
+        maxY: placementPosition[1] + 1,
+        maxZ: placementPosition[2] + 1,
+      });
+      targetPreview.position.set(
+        placementPosition[0] + 0.5,
+        placementPosition[1] + 0.5,
+        placementPosition[2] + 0.5,
+      );
       if (selectionHint)
-        selectionHint.textContent = "Only editor-placed blocks can be erased";
-      return;
+        selectionHint.textContent = `Erased ${placementPosition.join(", ")}`;
+      if (hudCursor) hudCursor.textContent = placementPosition.join(", ");
+    } else {
+      const normal = hit.face
+        ? hit.face.normal
+            .clone()
+            .applyMatrix3(
+              new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld),
+            )
+            .normalize()
+        : new THREE.Vector3();
+      const objectId = hit.object.userData.objectId as string | undefined;
+      if (!objectId) return;
+      const removal = removeSceneVoxel(
+        loadedScene.space,
+        objectId,
+        hit.point,
+        normal,
+      );
+      if (!removal) {
+        if (selectionHint)
+          selectionHint.textContent = "No voxel at this position";
+        return;
+      }
+      worldEditDocument.removals ??= [];
+      if (
+        !worldEditDocument.removals.some(
+          (candidate) =>
+            candidate.objectId === removal.objectId &&
+            candidate.partId === removal.partId &&
+            candidate.placementIndex === removal.placementIndex &&
+            candidate.voxel.every(
+              (coordinate, axis) => coordinate === removal.voxel[axis],
+            ),
+        )
+      ) {
+        worldEditDocument.removals.push(removal);
+      }
+      rebuildWorldMeshes();
+      collisionWorld = buildSceneCollisionWorld(loadedScene.space);
+      targetPreview.position.copy(hit.point);
+      if (selectionHint)
+        selectionHint.textContent = `Erased ${removal.objectId}/${removal.partId} (${removal.voxel.join(", ")})`;
+      if (hudCursor) hudCursor.textContent = removal.voxel.join(", ");
     }
-    const mesh = hit.object as THREE.Mesh;
-    const placementPosition = mesh.userData.placementPosition as
-      [number, number, number] | undefined;
-    if (!placementPosition) return;
-    const placementIndex = worldEditDocument.placements.findIndex(
-      (placement) =>
-        placement.position[0] === placementPosition[0] &&
-        placement.position[1] === placementPosition[1] &&
-        placement.position[2] === placementPosition[2],
-    );
-    if (placementIndex < 0) return;
-    editorPlacements.remove(mesh);
-    worldEditDocument.placements.splice(placementIndex, 1);
-    collisionWorld.removeBox({
-      minX: placementPosition[0],
-      minY: placementPosition[1],
-      minZ: placementPosition[2],
-      maxX: placementPosition[0] + 1,
-      maxY: placementPosition[1] + 1,
-      maxZ: placementPosition[2] + 1,
-    });
     worldEditsDirty = true;
     if (saveWorldButton) {
       saveWorldButton.disabled = false;
       saveWorldButton.textContent = "Save world";
     }
-    targetPreview.position.set(
-      placementPosition[0] + 0.5,
-      placementPosition[1] + 0.5,
-      placementPosition[2] + 0.5,
-    );
     targetPreview.visible = true;
-    if (selectionHint)
-      selectionHint.textContent = `Erased ${placementPosition.join(", ")}`;
-    if (hudCursor) hudCursor.textContent = placementPosition.join(", ");
   };
   eraseBlocksButton?.addEventListener("click", () => {
     setEraseMode(!eraseMode);
