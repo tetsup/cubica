@@ -425,8 +425,8 @@ button {
 .character-coordinates {
   position: absolute;
   z-index: 2;
-  top: 14px;
-  left: 14px;
+  top: 148px;
+  left: 16px;
   padding: 7px 10px;
   border: 1px solid #ffffff70;
   border-radius: 5px;
@@ -587,6 +587,10 @@ button {
 @media (max-width: 700px) {
   .world-hud {
     top: 10px;
+    left: 10px;
+  }
+  .character-coordinates {
+    top: 140px;
     left: 10px;
   }
   .world-hud-details {
