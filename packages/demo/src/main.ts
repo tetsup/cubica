@@ -633,7 +633,9 @@ async function main(): Promise<void> {
     }
     beamLine.geometry.setFromPoints([camera.position, hit.point]);
     beamLine.visible = true;
-    if (hit.object.parent === editorPlacements) {
+    const isEditorPlacement = hit.object.parent === editorPlacements;
+    const objectId = hit.object.userData.objectId as string | undefined;
+    if (isEditorPlacement) {
       const mesh = hit.object as THREE.Mesh;
       const placementPosition = mesh.userData.placementPosition as
         [number, number, number] | undefined;
@@ -672,7 +674,6 @@ async function main(): Promise<void> {
             )
             .normalize()
         : new THREE.Vector3();
-      const objectId = hit.object.userData.objectId as string | undefined;
       if (!objectId) return;
       const removal = removeSceneVoxel(
         loadedScene.space,
