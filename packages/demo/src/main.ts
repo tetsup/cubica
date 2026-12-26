@@ -188,9 +188,17 @@ async function main(): Promise<void> {
   scene.add(originMarker);
 
   type CameraMode = "overview" | "third-person" | "first-person";
-  let cameraMode: CameraMode = "overview";
+  type GameMode = "edit" | "game";
+  let gameMode: GameMode = loadedGame.settings.defaultMode;
+  let cameraMode: CameraMode = loadedGame.settings.view.default;
   const cameraModeButtons =
     document.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
+  const gameModeToggle =
+    document.querySelector<HTMLButtonElement>("#game-mode-toggle");
+  const worldHud = document.querySelector<HTMLElement>("#world-hud");
+  const hudMode = document.querySelector<HTMLElement>("#hud-mode");
+  const hudView = document.querySelector<HTMLElement>("#hud-view");
+  const editorHud = document.querySelector<HTMLElement>("#editor-hud");
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
   let firstPersonYaw = characterRoot.rotation.z;
@@ -210,7 +218,35 @@ async function main(): Promise<void> {
     camera.up.set(WORLD_UP.x, WORLD_UP.y, WORLD_UP.z);
     camera.lookAt(camera.position.clone().add(firstPersonForward()));
   };
+  const isViewAllowed = (mode: CameraMode) =>
+    gameMode === "edit" || loadedGame.settings.view.permissions[mode];
+  const updateModeHud = () => {
+    if (gameModeToggle) {
+      gameModeToggle.textContent = `${gameMode.toUpperCase()} MODE`;
+      gameModeToggle.classList.toggle("edit-mode", gameMode === "edit");
+      gameModeToggle.setAttribute("aria-pressed", String(gameMode === "edit"));
+    }
+    if (hudMode) hudMode.textContent = `${gameMode.toUpperCase()} MODE`;
+    if (hudView) hudView.textContent = cameraMode.toUpperCase();
+    worldHud?.classList.toggle("is-editing", gameMode === "edit");
+    if (editorHud) editorHud.hidden = gameMode !== "edit";
+    for (const button of cameraModeButtons) {
+      const mode = button.dataset.cameraMode as CameraMode | undefined;
+      if (mode) {
+        button.hidden = !isViewAllowed(mode);
+        button.disabled = !isViewAllowed(mode);
+      }
+    }
+  };
+  const setGameMode = (mode: GameMode) => {
+    gameMode = mode;
+    if (!isViewAllowed(cameraMode)) {
+      setCameraMode(loadedGame.settings.view.default);
+    }
+    updateModeHud();
+  };
   const setCameraMode = (mode: CameraMode) => {
+    if (!isViewAllowed(mode)) return;
     cameraMode = mode;
     lookPointerId = undefined;
     for (const button of cameraModeButtons) {
@@ -219,6 +255,7 @@ async function main(): Promise<void> {
       button.setAttribute("aria-pressed", String(active));
     }
 
+    updateModeHud();
     controls.enabled = mode !== "first-person";
     controls.enableDamping = true;
     controls.enablePan = mode === "overview";
@@ -250,6 +287,11 @@ async function main(): Promise<void> {
       if (mode) setCameraMode(mode);
     });
   }
+  gameModeToggle?.addEventListener("click", () => {
+    setGameMode(gameMode === "edit" ? "game" : "edit");
+  });
+  updateModeHud();
+  setCameraMode(cameraMode);
 
   renderer.domElement.addEventListener("pointerdown", (event) => {
     if (cameraMode !== "first-person" || lookPointerId !== undefined) return;

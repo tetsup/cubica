@@ -52,6 +52,13 @@
               ><strong id="scene-name">Meadow Village</strong>
             </div>
             <div class="toolbar-actions">
+              <button
+                class="tool-button mode-toggle"
+                id="game-mode-toggle"
+                type="button"
+              >
+                GAME MODE
+              </button>
               <div class="camera-modes" role="group" aria-label="Camera mode">
                 <button
                   class="tool-button camera-mode active"
@@ -98,6 +105,24 @@
               class="game-controls"
               aria-label="Game controls"
             ></div>
+            <div class="world-hud" id="world-hud" aria-live="polite">
+              <div class="world-hud-heading">
+                <span class="hud-live-dot" aria-hidden="true"></span>
+                <span id="hud-mode">GAME MODE</span>
+                <span class="hud-divider">/</span>
+                <span id="hud-view">OVERVIEW</span>
+              </div>
+              <div class="world-hud-details" id="editor-hud" hidden>
+                <div>
+                  <span>TOOL</span><strong id="hud-tool">Selection</strong>
+                </div>
+                <div><span>BLOCK</span><strong id="hud-block">—</strong></div>
+                <div>
+                  <span>TARGET</span><strong id="hud-target">No target</strong>
+                </div>
+                <div><span>CURSOR</span><strong id="hud-cursor">—</strong></div>
+              </div>
+            </div>
             <div
               class="character-coordinates"
               id="character-coordinates"

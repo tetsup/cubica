@@ -71,6 +71,18 @@ The demo loads the articulated human from `src/mocks/characters/human.yaml`. Its
 
 Use **WASD**, the **arrow keys**, or the on-screen joystick to move the character across the world. These inputs are interpreted by the player behavior script relative to the camera heading; the resulting character facing angle follows the world-angle convention (+X is 0°, counterclockwise is positive). The character has a 1 × 1 × 2 block collision body; every non-empty voxel cell is solid, and movement stops before entering an occupied cell. A single step up or down of up to 0.5 world units is allowed when the character has headroom. Press **Space** or the on-screen **Jump** button to jump; the default jump height is 1.1 blocks and can be changed in the character physics settings. Gravity, floor landing, and ceiling collision are handled with swept vertical checks. Falling speed is capped at 20 blocks per second by default. If the character falls below Z=0, it is restored to its most recent grounded position and facing direction. The head collision height has a 0.3-block downward tolerance so a falling character can fit through a two-block-high opening despite small fractional-position offsets. Collision shapes are generated from the loaded voxel placements, including their object and assembly transforms. Dynamic collision updates are not implemented yet.
 
+### Game settings and HUD
+
+The game manifest can declare its initial `defaultMode` (`edit` or `game`), a
+`view.default` camera mode, and independent view permissions for `overview`,
+`third-person`, and `first-person`. It can also declare independent editing
+permissions for Ray placement, 1D/2D/3D region placement, hollow placement,
+Flood Fill, removal, and replacement. When omitted, the mode defaults to
+`game`, all views are permitted with `overview` as the default, and editing
+operations are denied. Edit mode bypasses these game-mode permissions; game
+mode enforces them. The demo HUD displays the active mode and view, and exposes
+an editing status panel while in Edit mode.
+
 ### Player behavior and controls
 
 `src/mocks/games/meadow-village.yaml` declares the `move` joystick and `jump`

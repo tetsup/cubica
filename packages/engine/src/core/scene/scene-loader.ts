@@ -55,8 +55,31 @@ export type LoadedWorldScript = {
   program: BehaviorDocument;
 };
 
+export type CameraMode = "overview" | "third-person" | "first-person";
+
+export type GamePermissions = {
+  rayPlacement: boolean;
+  region1D: boolean;
+  region2D: boolean;
+  region3D: boolean;
+  hollowPlacement: boolean;
+  floodFill: boolean;
+  blockRemoval: boolean;
+  blockReplacement: boolean;
+};
+
+export type GameSettings = {
+  defaultMode: "edit" | "game";
+  view: {
+    default: CameraMode;
+    permissions: Record<CameraMode, boolean>;
+  };
+  editing: GamePermissions;
+};
+
 export type LoadedGame = {
   id: string;
+  settings: GameSettings;
   controls: LoadedControl[];
   mobs: LoadedMob[];
   scripts: LoadedWorldScript[];
@@ -154,6 +177,14 @@ type GameDocument = {
     spawn: { position: [number, number, number]; rotation?: number };
   }>;
   scripts?: Array<{ name: string; target: "world"; script: string }>;
+  settings?: {
+    defaultMode?: "edit" | "game";
+    view?: {
+      default?: CameraMode;
+      permissions?: Partial<Record<CameraMode, boolean>>;
+    };
+    editing?: Partial<GamePermissions>;
+  };
 };
 
 type SceneDocument = {
@@ -290,6 +321,7 @@ export class SceneLoader {
       throw new TypeError("Invalid game manifest");
     }
     assertTuple(document.player.spawn.position, 3, "Player spawn position");
+    const settings = this.validateGameSettings(document.settings);
     const rotation = document.player.spawn.rotation ?? 0;
     if (!Number.isFinite(rotation)) {
       throw new TypeError("Player spawn rotation must be a finite number");
@@ -371,6 +403,7 @@ export class SceneLoader {
     }
     return {
       id: document.id,
+      settings,
       scene,
       controls: document.controls,
       mobs,
@@ -383,6 +416,55 @@ export class SceneLoader {
           rotation,
         },
       },
+    };
+  }
+
+  private validateGameSettings(value?: GameDocument["settings"]): GameSettings {
+    const defaultMode = value?.defaultMode ?? "game";
+    if (defaultMode !== "edit" && defaultMode !== "game") {
+      throw new TypeError("Game defaultMode must be edit or game");
+    }
+
+    const viewPermissions: Record<CameraMode, boolean> = {
+      overview: value?.view?.permissions?.overview ?? true,
+      "third-person": value?.view?.permissions?.["third-person"] ?? true,
+      "first-person": value?.view?.permissions?.["first-person"] ?? true,
+    };
+    for (const [mode, allowed] of Object.entries(viewPermissions)) {
+      if (typeof allowed !== "boolean") {
+        throw new TypeError(`View permission ${mode} must be a boolean`);
+      }
+    }
+    const defaultView = value?.view?.default ?? "overview";
+    if (!(defaultView in viewPermissions)) {
+      throw new TypeError(`Unsupported default view: ${defaultView}`);
+    }
+    if (!viewPermissions[defaultView as CameraMode]) {
+      throw new TypeError("Default view must be permitted");
+    }
+
+    const editing: GamePermissions = {
+      rayPlacement: value?.editing?.rayPlacement ?? false,
+      region1D: value?.editing?.region1D ?? false,
+      region2D: value?.editing?.region2D ?? false,
+      region3D: value?.editing?.region3D ?? false,
+      hollowPlacement: value?.editing?.hollowPlacement ?? false,
+      floodFill: value?.editing?.floodFill ?? false,
+      blockRemoval: value?.editing?.blockRemoval ?? false,
+      blockReplacement: value?.editing?.blockReplacement ?? false,
+    };
+    for (const [operation, allowed] of Object.entries(editing)) {
+      if (typeof allowed !== "boolean") {
+        throw new TypeError(
+          `Editing permission ${operation} must be a boolean`,
+        );
+      }
+    }
+
+    return {
+      defaultMode,
+      view: { default: defaultView, permissions: viewPermissions },
+      editing,
     };
   }
 

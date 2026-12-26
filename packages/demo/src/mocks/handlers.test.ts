@@ -16,6 +16,9 @@ test("serves the game manifest as YAML", async () => {
   assert.match(response.headers.get("content-type") ?? "", /application\/yaml/);
   const body = await response.text();
   assert.match(body, /kind: game/);
+  assert.match(body, /defaultMode: game/);
+  assert.match(body, /third-person: true/);
+  assert.match(body, /floodFill: true/);
   assert.match(body, /scene: \.\.\/scenes\/meadow-village/);
   assert.match(body, /character: \.\.\/characters\/human/);
 });
@@ -139,6 +142,9 @@ test("loads the playable game through its manifest", async () => {
     "http://cubica.test/api/games/meadow-village",
   );
   assert.equal(game.id, "meadow-village");
+  assert.equal(game.settings.defaultMode, "game");
+  assert.equal(game.settings.view.default, "overview");
+  assert.equal(game.settings.editing.floodFill, true);
   assert.equal(game.scene.name, "Meadow Village");
   assert.equal(game.scene.space.size, 19);
   assert.equal(game.player.character.id, "human");
