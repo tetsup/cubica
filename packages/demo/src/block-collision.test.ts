@@ -227,13 +227,13 @@ test("caps falling speed at the configured terminal velocity", () => {
   assert.equal(DEFAULT_CHARACTER_PHYSICS.terminalVelocity, 20);
 });
 
-test("restores a character below the void to its last grounded checkpoint", () => {
-  const checkpoint = { x: 12.5, y: -4, z: 3 };
+test("restores a character below the void to its respawn position", () => {
+  const respawnPosition = { x: 12.5, y: -4, z: 3 };
   assert.deepEqual(
-    restoreBelowVoid({ x: 13, y: -4, z: -0.01 }, checkpoint),
-    checkpoint,
+    restoreBelowVoid({ x: 13, y: -4, z: -0.01 }, respawnPosition),
+    respawnPosition,
   );
-  assert.deepEqual(restoreBelowVoid({ x: 13, y: -4, z: 0 }, checkpoint), {
+  assert.deepEqual(restoreBelowVoid({ x: 13, y: -4, z: 0 }, respawnPosition), {
     x: 13,
     y: -4,
     z: 0,

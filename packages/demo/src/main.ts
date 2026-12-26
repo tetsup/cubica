@@ -312,9 +312,12 @@ async function main(): Promise<void> {
   const pressedKeys = new Set<string>();
   let jumpRequested = false;
   let verticalVelocity = 0;
-  let grounded = collisionWorld.hasSupport(characterRoot.position);
-  let lastGroundedPosition = characterRoot.position.clone();
-  let lastGroundedRotation = characterRoot.rotation.z;
+  const characterState = {
+    position: characterRoot.position,
+    respawnPosition: characterRoot.position.clone(),
+    respawnRotation: characterRoot.rotation.z,
+  };
+  let grounded = collisionWorld.hasSupport(characterState.position);
   const jumpButton = document.querySelector<HTMLButtonElement>("#jump-button");
   jumpButton?.addEventListener("click", () => {
     jumpRequested = true;
@@ -480,13 +483,13 @@ async function main(): Promise<void> {
       if (grounded || verticalResult.hitCeiling) verticalVelocity = 0;
 
       if (characterRoot.position.z < 0) {
-        const checkpoint = restoreBelowVoid(
-          characterRoot.position,
-          lastGroundedPosition,
+        const respawnPosition = restoreBelowVoid(
+          characterState.position,
+          characterState.respawnPosition,
         );
-        characterRoot.position.copy(checkpoint);
-        characterRoot.rotation.z = lastGroundedRotation;
-        firstPersonYaw = lastGroundedRotation + Math.PI / 2;
+        characterState.position.copy(respawnPosition);
+        characterRoot.rotation.z = characterState.respawnRotation;
+        firstPersonYaw = characterState.respawnRotation + Math.PI / 2;
         verticalVelocity = 0;
         grounded = true;
       }
@@ -519,10 +522,6 @@ async function main(): Promise<void> {
         characterRoot.rotation.z =
           Math.atan2(movement.y, movement.x) - Math.PI / 2;
       }
-    }
-    if (grounded) {
-      lastGroundedPosition.copy(characterRoot.position);
-      lastGroundedRotation = characterRoot.rotation.z;
     }
     if (cameraMode === "third-person") {
       const followDelta = characterRoot.position.clone().sub(previousPosition);

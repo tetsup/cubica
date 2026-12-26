@@ -73,10 +73,10 @@ export function applyGravity(
 
 export function restoreBelowVoid(
   position: CharacterPosition,
-  checkpoint: CharacterPosition,
+  respawnPosition: CharacterPosition,
   voidLevel = 0,
 ): CharacterPosition {
-  return position.z < voidLevel ? { ...checkpoint } : { ...position };
+  return position.z < voidLevel ? { ...respawnPosition } : { ...position };
 }
 export const VERTICAL_COLLISION_TOLERANCE = 0.3;
 const EPSILON = 1e-8;
