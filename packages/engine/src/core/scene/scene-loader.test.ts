@@ -195,6 +195,23 @@ test("loads a game manifest and resolves its scene and player resources", async 
 kind: game
 id: test-game
 scene: ../scenes/scene.yaml
+settings:
+  defaultMode: game
+  view:
+    default: third-person
+    permissions:
+      overview: false
+      third-person: true
+      first-person: true
+  editing:
+    rayPlacement: true
+    region1D: true
+    region2D: false
+    region3D: false
+    hollowPlacement: false
+    floodFill: true
+    blockRemoval: true
+    blockReplacement: false
 controls:
   - name: move
     type: joystick
@@ -240,6 +257,27 @@ functions: []
 
   const loaded = await loader.loadGame("https://example.test/games/game.yaml");
   assert.equal(loaded.id, "test-game");
+  assert.deepEqual(loaded.settings, {
+    defaultMode: "game",
+    view: {
+      default: "third-person",
+      permissions: {
+        overview: false,
+        "third-person": true,
+        "first-person": true,
+      },
+    },
+    editing: {
+      rayPlacement: true,
+      region1D: true,
+      region2D: false,
+      region3D: false,
+      hollowPlacement: false,
+      floodFill: true,
+      blockRemoval: true,
+      blockReplacement: false,
+    },
+  });
   assert.equal(loaded.scene.name, "Test scene");
   assert.equal(loaded.player.behavior.id, "player");
   assert.deepEqual(
@@ -359,4 +397,77 @@ functions: []
       },
     },
   ]);
+});
+
+test("uses safe game settings defaults when settings are omitted", async () => {
+  const game = `version: 1
+kind: game
+id: test-game
+scene: ../scenes/scene.yaml
+controls: []
+player:
+  character: ../characters/human.yaml
+  behavior: ../behaviors/player.yaml
+  spawn:
+    position: [0, 0, 3]
+`;
+  const character = `version: 1
+kind: character
+id: human
+nodes:
+  - id: root
+    position: [0, 0, 0]
+motions: []
+`;
+  const behavior = `version: 1
+kind: behavior
+id: player
+variables: {}
+functions: []
+`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("game.yaml")) return response(game);
+    if (url.endsWith("scene.yaml")) return response(sceneYaml);
+    if (url.endsWith("human.yaml")) return response(character);
+    if (url.endsWith("player.yaml")) return response(behavior);
+    if (url.endsWith("assembly.yaml")) return response(assemblyYaml);
+    if (url.endsWith("component.yaml")) return response(componentYaml);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const loaded = await loader.loadGame("https://example.test/games/game.yaml");
+  assert.equal(loaded.settings.defaultMode, "game");
+  assert.equal(loaded.settings.view.default, "overview");
+  assert.deepEqual(loaded.settings.view.permissions, {
+    overview: true,
+    "third-person": true,
+    "first-person": true,
+  });
+  assert.ok(
+    Object.values(loaded.settings.editing).every((allowed) => !allowed),
+  );
+});
+
+test("rejects a default view that is not permitted", async () => {
+  const game = `version: 1
+kind: game
+id: test-game
+scene: ../scenes/scene.yaml
+settings:
+  view:
+    default: overview
+    permissions:
+      overview: false
+controls: []
+player:
+  character: ../characters/human.yaml
+  behavior: ../behaviors/player.yaml
+  spawn:
+    position: [0, 0, 3]
+`;
+  const loader = new SceneLoader(async () => response(game));
+  await assert.rejects(
+    loader.loadGame("https://example.test/games/game.yaml"),
+    /Default view must be permitted/,
+  );
 });

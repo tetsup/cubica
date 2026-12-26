@@ -71,6 +71,18 @@ The demo loads the articulated human from `src/mocks/characters/human.yaml`. Its
 
 Use **WASD**, the **arrow keys**, or the on-screen joystick to move the character across the world. These inputs are interpreted by the player behavior script relative to the camera heading; the resulting character facing angle follows the world-angle convention (+X is 0°, counterclockwise is positive). The character has a 1 × 1 × 2 block collision body; every non-empty voxel cell is solid, and movement stops before entering an occupied cell. A single step up or down of up to 0.5 world units is allowed when the character has headroom. Press **Space** or the on-screen **Jump** button to jump; the default jump height is 1.1 blocks and can be changed in the character physics settings. Gravity, floor landing, and ceiling collision are handled with swept vertical checks. Falling speed is capped at 20 blocks per second by default. If the character falls below Z=0, it is restored to its most recent grounded position and facing direction. The head collision height has a 0.3-block downward tolerance so a falling character can fit through a two-block-high opening despite small fractional-position offsets. Collision shapes are generated from the loaded voxel placements, including their object and assembly transforms. Dynamic collision updates are not implemented yet.
 
+### Game settings and HUD
+
+The game manifest can declare its initial `defaultMode` (`edit` or `game`), a
+`view.default` camera mode, and independent view permissions for `overview`,
+`third-person`, and `first-person`. It can also declare independent editing
+permissions for Ray placement, 1D/2D/3D region placement, hollow placement,
+Flood Fill, removal, and replacement. When omitted, the mode defaults to
+`game`, all views are permitted with `overview` as the default, and editing
+operations are denied. Edit mode bypasses these game-mode permissions; game
+mode enforces them. The demo HUD displays the active mode and view, and exposes
+an editing status panel while in Edit mode.
+
 ### Player behavior and controls
 
 `src/mocks/games/meadow-village.yaml` declares the `move` joystick and `jump`
@@ -80,3 +92,46 @@ joystick context variables to calculate direction and speed, then reads the
 named `jump` control. Its `control` instruction can show or hide a named control.
 The demo currently renders the `gameplay` screen; the manifest format carries a
 screen name so additional screens can be introduced independently.
+
+### Game data and save data
+
+The demo keeps the starter game YAML under `src/mocks/games` as an immutable
+initial template. The Meadow Village demo defaults to Edit mode and the overview camera. `GET /api/games/{game-id}` reads the current game document;
+`POST` to the same endpoint replaces its in-memory editable copy. The template
+is not modified. The mock implementation also provides
+`GET`/`POST /api/games/{game-id}/saves/{save-id}` for independent save slots.
+
+Game data describes the authored game: manifest, world definition, entity
+spawns, assets, and behavior definitions. Save data describes one playthrough:
+world block changes, player and mob state, inventory/health, progress variables,
+and elapsed play time. The demo initializes a missing default save from the
+manifest and restores saved player and mob positions. The Save progress action
+writes the current entity positions and play time to the save API.
+
+The Edit/Game toggle now pauses simulation and hides gameplay entities and
+controls in Edit mode; the shared camera remains independent of the player.
+Game mode resumes the existing runtime state. MSW stores POST results in
+memory only, so they survive mode changes and API requests during the current
+page session, but are reset by a page reload. The API shape is intended to be
+replaceable by a persistent backend. Actual world editing tools, serialization
+of edited scene/chunk documents through the editor UI, and script access to
+shared progress variables are not implemented yet; the API and save-data model
+provide the persistence boundary for those next steps.
+
+### Touch-first world editing
+
+The demo starts in Edit mode with the overview camera. In the viewport, tap a
+visible surface to cast a selection ray from the camera through the tapped
+screen position. The adjacent unit voxel is shown as a wireframe preview; the
+ray is also drawn to make the target clear. Select a material in the horizontal
+palette, then use Place to add it. Dragging still belongs to the shared camera
+controls, so a short tap selects while a drag orbits/pans the view. The same
+pointer interaction works with a mouse.
+
+Added voxel placements are stored in a separate game-owned world-edit document
+at `GET/POST /api/games/{game-id}/world-edits`. This is distinct from save data:
+these edits are part of the authored game and remain visible in Game mode,
+whereas runtime changes belong in save slots. The MSW endpoint is in-memory
+only. The current editor first slice supports adding unit blocks and adds them to the live collision world; deletion,
+region tools, flood fill, conflict handling, chunk YAML serialization, and
+persistent storage are not implemented yet.

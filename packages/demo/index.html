@@ -36,10 +36,6 @@
               >
             </div>
           </section>
-          <section class="asset-section palette-section">
-            <h2>VOXEL PALETTE</h2>
-            <div id="palette" class="palette"></div>
-          </section>
           <div class="panel-note">
             Every reusable building component and terrain chunk is built from a
             16 × 16 × 16 VoxelGrid.
@@ -52,6 +48,16 @@
               ><strong id="scene-name">Meadow Village</strong>
             </div>
             <div class="toolbar-actions">
+              <button class="tool-button" id="save-progress" type="button">
+                Save progress
+              </button>
+              <button
+                class="tool-button mode-toggle"
+                id="game-mode-toggle"
+                type="button"
+              >
+                GAME MODE
+              </button>
               <div class="camera-modes" role="group" aria-label="Camera mode">
                 <button
                   class="tool-button camera-mode active"
@@ -98,6 +104,53 @@
               class="game-controls"
               aria-label="Game controls"
             ></div>
+            <div class="world-hud" id="world-hud" aria-live="polite">
+              <div class="world-hud-heading">
+                <span class="hud-live-dot" aria-hidden="true"></span>
+                <span id="hud-mode">GAME MODE</span>
+                <span class="hud-divider">/</span>
+                <span id="hud-view">OVERVIEW</span>
+              </div>
+              <div class="world-hud-details" id="editor-hud" hidden>
+                <div>
+                  <span>TOOL</span><strong id="hud-tool">Selection</strong>
+                </div>
+                <div><span>BLOCK</span><strong id="hud-block">—</strong></div>
+                <div>
+                  <span>TARGET</span><strong id="hud-target">No target</strong>
+                </div>
+                <div><span>CURSOR</span><strong id="hud-cursor">—</strong></div>
+              </div>
+            </div>
+            <div class="editor-dock" id="editor-dock" hidden>
+              <div class="editor-dock-heading">
+                <span>BLOCK</span>
+                <span id="editor-selection-hint">Tap a surface to aim</span>
+              </div>
+              <div class="editor-dock-row">
+                <div
+                  id="editor-palette"
+                  class="editor-palette"
+                  aria-label="Block palette"
+                ></div>
+                <button
+                  class="tool-button primary editor-action"
+                  id="place-block"
+                  type="button"
+                  disabled
+                >
+                  Place
+                </button>
+                <button
+                  class="tool-button editor-action"
+                  id="save-world"
+                  type="button"
+                  disabled
+                >
+                  Save world
+                </button>
+              </div>
+            </div>
             <div
               class="character-coordinates"
               id="character-coordinates"

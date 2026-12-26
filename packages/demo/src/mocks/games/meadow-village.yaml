@@ -2,6 +2,23 @@ version: 1
 kind: game
 id: meadow-village
 scene: ../scenes/meadow-village
+settings:
+  defaultMode: edit
+  view:
+    default: overview
+    permissions:
+      overview: true
+      third-person: true
+      first-person: true
+  editing:
+    rayPlacement: true
+    region1D: true
+    region2D: true
+    region3D: true
+    hollowPlacement: true
+    floodFill: true
+    blockRemoval: true
+    blockReplacement: true
 controls:
   - name: move
     type: joystick
