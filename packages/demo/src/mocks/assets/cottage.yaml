@@ -5,71 +5,71 @@ placements:
     transform:
       position:
         - 0
-        - -16
+        - -8
         - 0
   - asset: ./wall-front
     transform:
       position:
         - 0
-        - -16
-        - 2
+        - -8
+        - 1
   - asset: ./wall-back
     transform:
       position:
         - 0
-        - -16
-        - 2
+        - -8
+        - 1
   - asset: ./wall-side-window
     transform:
       position:
         - 0
-        - -16
-        - 2
+        - -8
+        - 1
   - asset: ./wall-side-window
     transform:
       position:
-        - 14
-        - -16
-        - 2
+        - 7
+        - -8
+        - 1
   - asset: ./door-assembly
     transform:
       position:
-        - 6
-        - 0.5
-        - 2
-  - asset: ./window-front
-    transform:
-      position:
         - 3
-        - 0.5
-        - 7
+        - 0
+        - 1
   - asset: ./window-front
     transform:
       position:
-        - 10
-        - 0.5
-        - 7
+        - 2
+        - 0
+        - 4
+  - asset: ./window-front
+    transform:
+      position:
+        - 5
+        - 0
+        - 4
   - asset: ./window-side
     transform:
       position:
-        - -0.5
-        - -5.5
-        - 7
+        - -0
+        - -3
+        - 4
   - asset: ./window-side
     transform:
       position:
-        - 14.5
-        - -5.5
         - 7
+        - -3
+        - 4
   - asset: ./roof
     transform:
       position:
         - 0
-        - -16
-        - 12
+        - -8
+        - 6
   - asset: ./chimney
     transform:
       position:
         - 0
-        - -26
-        - 12
+        - -13
+        - 6

@@ -5,11 +5,11 @@ placements:
     transform:
       position:
         - 0
-        - -16
+        - -8
         - 0
   - asset: ./window-front-glass
     transform:
       position:
         - 0
-        - -16
+        - -8
         - 0

@@ -5,17 +5,17 @@ placements:
     transform:
       position:
         - 0
-        - -16
+        - -8
         - 0
   - asset: ./tower-shaft
     transform:
       position:
         - 0
-        - -16
-        - 2
+        - -8
+        - 1
   - asset: ./roof
     transform:
       position:
         - 0
-        - -16
-        - 15
+        - -8
+        - 8
