@@ -133,31 +133,70 @@ export class BlockCollisionWorld {
         z: current.z,
       };
 
-      if (this.canOccupy(candidate, body)) {
-        candidate.z =
-          this.findSupportHeight(candidate, body, stepHeight) ?? current.z;
-      } else {
-        const steppedHeight = this.findStepHeight(
-          candidate,
-          current.z,
-          body,
-          stepHeight,
-        );
-        if (steppedHeight === undefined) {
-          blocked = true;
-          break;
-        }
-        candidate.z = steppedHeight;
+      const diagonalPosition = this.resolveHorizontalStep(
+        candidate,
+        current.z,
+        body,
+        stepHeight,
+      );
+      if (diagonalPosition !== undefined) {
+        current = diagonalPosition;
+        continue;
       }
 
-      if (!this.canOccupy(candidate, body)) {
+      // If the diagonal is blocked, resolve each axis independently so the
+      // character can slide along a wall instead of stopping at the corner.
+      const xPosition = this.resolveHorizontalStep(
+        { ...current, x: current.x + deltaX },
+        current.z,
+        body,
+        stepHeight,
+      );
+      if (xPosition === undefined) {
         blocked = true;
-        break;
+      } else {
+        current = xPosition;
       }
-      current = candidate;
+
+      const yPosition = this.resolveHorizontalStep(
+        { ...current, y: current.y + deltaY },
+        current.z,
+        body,
+        stepHeight,
+      );
+      if (yPosition === undefined) {
+        blocked = true;
+      } else {
+        current = yPosition;
+      }
     }
 
     return { position: current, blocked };
+  }
+
+  private resolveHorizontalStep(
+    candidate: CharacterPosition,
+    currentZ: number,
+    body: CharacterBody,
+    stepHeight: number,
+  ): CharacterPosition | undefined {
+    if (this.canOccupy(candidate, body)) {
+      const supportedZ =
+        this.findSupportHeight(candidate, body, stepHeight) ?? currentZ;
+      const supported = { ...candidate, z: supportedZ };
+      return this.canOccupy(supported, body) ? supported : undefined;
+    }
+
+    const steppedHeight = this.findStepHeight(
+      candidate,
+      currentZ,
+      body,
+      stepHeight,
+    );
+    if (steppedHeight === undefined) return undefined;
+
+    const stepped = { ...candidate, z: steppedHeight };
+    return this.canOccupy(stepped, body) ? stepped : undefined;
   }
 
   /** Sweeps vertically so floors and ceilings cannot be crossed between frames. */

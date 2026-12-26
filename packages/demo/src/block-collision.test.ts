@@ -65,6 +65,24 @@ test("stops against blocks from all four horizontal directions", () => {
   }
 });
 
+test("slides along a positive-Y wall while moving diagonally toward positive X", () => {
+  const world = new BlockCollisionWorld([box(-2, 1, 0, 2, 3, 2)]);
+  const result = world.move({ x: 0, y: 0, z: 0 }, { x: 1, y: 1 });
+
+  assert.ok(result.position.x > 0.9);
+  assert.ok(result.position.y <= 0.5 + 1e-8);
+  assert.equal(result.blocked, true);
+});
+
+test("slides along a positive-X wall while moving diagonally toward positive Y", () => {
+  const world = new BlockCollisionWorld([box(1, -2, 0, 3, 2, 2)]);
+  const result = world.move({ x: 0, y: 0, z: 0 }, { x: 1, y: 1 });
+
+  assert.ok(result.position.y > 0.9);
+  assert.ok(result.position.x <= 0.5 + 1e-8);
+  assert.equal(result.blocked, true);
+});
+
 test("uses the full footprint and height of a larger solid block", () => {
   const world = new BlockCollisionWorld([box(1, -0.5, 0, 3, 0.5, 2)]);
   const result = world.move({ x: 0, y: 0, z: 0 }, { x: 2, y: 0 });
