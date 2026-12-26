@@ -121,6 +121,51 @@ export class BlockCollisionWorld {
     }
   }
 
+  /** Removes the most recently added box with exactly matching bounds. */
+  removeBox(box: CollisionBox): boolean {
+    let index = -1;
+    for (
+      let candidateIndex = this.boxes.length - 1;
+      candidateIndex >= 0;
+      candidateIndex -= 1
+    ) {
+      const candidate = this.boxes[candidateIndex];
+      if (
+        candidate.minX === box.minX &&
+        candidate.minY === box.minY &&
+        candidate.minZ === box.minZ &&
+        candidate.maxX === box.maxX &&
+        candidate.maxY === box.maxY &&
+        candidate.maxZ === box.maxZ
+      ) {
+        index = candidateIndex;
+        break;
+      }
+    }
+    if (index < 0) return false;
+    this.boxes.splice(index, 1);
+    this.rebuildBuckets();
+    return true;
+  }
+
+  private rebuildBuckets(): void {
+    this.buckets.clear();
+    this.boxes.forEach((box, index) => {
+      const minX = Math.floor(box.minX);
+      const maxX = Math.floor(box.maxX - EPSILON);
+      const minY = Math.floor(box.minY);
+      const maxY = Math.floor(box.maxY - EPSILON);
+      for (let y = minY; y <= maxY; y += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          const key = `${x},${y}`;
+          const bucket = this.buckets.get(key) ?? [];
+          bucket.push(index);
+          this.buckets.set(key, bucket);
+        }
+      }
+    });
+  }
+
   get blockCount(): number {
     return this.boxes.length;
   }

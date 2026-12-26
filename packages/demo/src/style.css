@@ -697,7 +697,7 @@ button {
   }
   .editor-dock-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   .editor-palette {
@@ -718,4 +718,10 @@ button {
   .viewport-footer {
     display: none;
   }
+}
+
+#erase-blocks.is-active {
+  border-color: #ffb7a5;
+  background: #713f3b;
+  color: #fff;
 }

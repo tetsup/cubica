@@ -254,6 +254,8 @@ async function main(): Promise<void> {
     document.querySelector<HTMLButtonElement>("#place-block");
   const saveWorldButton =
     document.querySelector<HTMLButtonElement>("#save-world");
+  const eraseBlocksButton =
+    document.querySelector<HTMLButtonElement>("#erase-blocks");
   const selectionHint = document.querySelector<HTMLElement>(
     "#editor-selection-hint",
   );
@@ -267,6 +269,9 @@ async function main(): Promise<void> {
   let selectedMaterialId = 1;
   let selectedCell: [number, number, number] | undefined;
   let selectedNormal: [number, number, number] | undefined;
+  let eraseMode = false;
+  let erasePointerId: number | undefined;
+  let lastErasePointer: { x: number; y: number } | undefined;
   let placementInterval: number | undefined;
   const eyeOffset = new THREE.Vector3(0, 0, 1.65);
   const thirdPersonOffset = new THREE.Vector3(0, -8, 4);
@@ -356,6 +361,7 @@ async function main(): Promise<void> {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.editorPlacement = true;
+    mesh.userData.placementPosition = [...placement.position];
     return mesh;
   };
   for (const placement of worldEditDocument.placements) {
@@ -570,6 +576,144 @@ async function main(): Promise<void> {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopContinuousPlacement();
   });
+  const setEraseMode = (enabled: boolean) => {
+    eraseMode = enabled;
+    if (eraseBlocksButton) {
+      eraseBlocksButton.setAttribute("aria-pressed", String(enabled));
+      eraseBlocksButton.classList.toggle("is-active", enabled);
+      eraseBlocksButton.textContent = enabled ? "Exit erase" : "Erase";
+    }
+    if (selectionHint) {
+      selectionHint.textContent = enabled
+        ? "Drag across blocks to erase"
+        : "Tap a surface to aim";
+    }
+    if (!enabled) {
+      erasePointerId = undefined;
+      lastErasePointer = undefined;
+      controls.enabled = true;
+    }
+  };
+  const eraseAtPointer = (clientX: number, clientY: number) => {
+    const bounds = renderer.domElement.getBoundingClientRect();
+    pointerNdc.set(
+      ((clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((clientY - bounds.top) / bounds.height) * 2 + 1,
+    );
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hit = raycaster.intersectObjects([world, editorPlacements], true)[0];
+    if (!hit) {
+      beamLine.visible = false;
+      targetPreview.visible = false;
+      return;
+    }
+    beamLine.geometry.setFromPoints([camera.position, hit.point]);
+    beamLine.visible = true;
+    if (hit.object.parent !== editorPlacements) {
+      targetPreview.visible = false;
+      if (selectionHint)
+        selectionHint.textContent = "Only editor-placed blocks can be erased";
+      return;
+    }
+    const mesh = hit.object as THREE.Mesh;
+    const placementPosition = mesh.userData.placementPosition as
+      [number, number, number] | undefined;
+    if (!placementPosition) return;
+    const placementIndex = worldEditDocument.placements.findIndex(
+      (placement) =>
+        placement.position[0] === placementPosition[0] &&
+        placement.position[1] === placementPosition[1] &&
+        placement.position[2] === placementPosition[2],
+    );
+    if (placementIndex < 0) return;
+    editorPlacements.remove(mesh);
+    worldEditDocument.placements.splice(placementIndex, 1);
+    collisionWorld.removeBox({
+      minX: placementPosition[0],
+      minY: placementPosition[1],
+      minZ: placementPosition[2],
+      maxX: placementPosition[0] + 1,
+      maxY: placementPosition[1] + 1,
+      maxZ: placementPosition[2] + 1,
+    });
+    worldEditsDirty = true;
+    if (saveWorldButton) {
+      saveWorldButton.disabled = false;
+      saveWorldButton.textContent = "Save world";
+    }
+    targetPreview.position.set(
+      placementPosition[0] + 0.5,
+      placementPosition[1] + 0.5,
+      placementPosition[2] + 0.5,
+    );
+    targetPreview.visible = true;
+    if (selectionHint)
+      selectionHint.textContent = `Erased ${placementPosition.join(", ")}`;
+    if (hudCursor) hudCursor.textContent = placementPosition.join(", ");
+  };
+  eraseBlocksButton?.addEventListener("click", () => {
+    setEraseMode(!eraseMode);
+  });
+  // Capture before OrbitControls sees the event so an erase swipe cannot orbit
+  // the camera. The ray follows the finger and removes each editor block hit.
+  renderer.domElement.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!eraseMode || gameMode !== "edit" || erasePointerId !== undefined)
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      erasePointerId = event.pointerId;
+      lastErasePointer = { x: event.clientX, y: event.clientY };
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(event.pointerId);
+      eraseAtPointer(event.clientX, event.clientY);
+    },
+    true,
+  );
+  renderer.domElement.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId !== erasePointerId) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const previous = lastErasePointer ?? {
+        x: event.clientX,
+        y: event.clientY,
+      };
+      const distance = Math.hypot(
+        event.clientX - previous.x,
+        event.clientY - previous.y,
+      );
+      const steps = Math.max(1, Math.ceil(distance / 8));
+      for (let step = 1; step <= steps; step += 1) {
+        const progress = step / steps;
+        eraseAtPointer(
+          previous.x + (event.clientX - previous.x) * progress,
+          previous.y + (event.clientY - previous.y) * progress,
+        );
+      }
+      lastErasePointer = { x: event.clientX, y: event.clientY };
+    },
+    true,
+  );
+  const stopEraseStroke = (event: PointerEvent) => {
+    if (event.pointerId !== erasePointerId) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    erasePointerId = undefined;
+    lastErasePointer = undefined;
+    controls.enabled = true;
+  };
+  renderer.domElement.addEventListener("pointerup", stopEraseStroke, true);
+  renderer.domElement.addEventListener("pointercancel", stopEraseStroke, true);
+  window.addEventListener("blur", () => {
+    erasePointerId = undefined;
+    lastErasePointer = undefined;
+    controls.enabled = true;
+  });
+
   saveWorldButton?.addEventListener("click", async () => {
     if (!worldEditsDirty) return;
     saveWorldButton.disabled = true;
@@ -593,7 +737,8 @@ async function main(): Promise<void> {
   });
   let tapStart: { pointerId: number; x: number; y: number } | undefined;
   renderer.domElement.addEventListener("pointerdown", (event) => {
-    if (gameMode !== "edit" || cameraMode === "first-person") return;
+    if (gameMode !== "edit" || eraseMode || cameraMode === "first-person")
+      return;
     tapStart = {
       pointerId: event.pointerId,
       x: event.clientX,
@@ -619,6 +764,7 @@ async function main(): Promise<void> {
     if (gameMode === mode) return;
     gameMode = mode;
     stopContinuousPlacement();
+    if (mode === "game") setEraseMode(false);
     const running = mode === "game";
     characterRoot.visible = running;
     setRabbitsVisible(running);

@@ -297,3 +297,22 @@ test("rejects invalid collision boxes", () => {
   const world = new BlockCollisionWorld([]);
   assert.throws(() => world.addBox(box(1, 0, 0, 1, 1, 1)), RangeError);
 });
+
+test("removes a box and updates the horizontal spatial index", () => {
+  const world = new BlockCollisionWorld([box(1, -1, 0, 2, 1, 1)]);
+  assert.equal(world.removeBox(box(1, -1, 0, 2, 1, 1)), true);
+  assert.equal(world.blockCount, 0);
+  const result = world.move({ x: 0, y: 0, z: 0 }, { x: 1, y: 0 });
+  assert.equal(result.blocked, false);
+  assert.ok(Math.abs(result.position.x - 1) < 1e-8);
+  assert.equal(world.removeBox(box(1, -1, 0, 2, 1, 1)), false);
+});
+
+test("removes the most recently added matching box", () => {
+  const duplicate = box(1, -1, 0, 2, 1, 1);
+  const world = new BlockCollisionWorld([duplicate, duplicate]);
+  assert.equal(world.removeBox(duplicate), true);
+  assert.equal(world.blockCount, 1);
+  const result = world.move({ x: 0, y: 0, z: 0 }, { x: 1, y: 0 });
+  assert.equal(result.blocked, true);
+});
