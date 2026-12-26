@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { BlockCollisionWorld, type CollisionBox } from "./block-collision.ts";
+import {
+  BlockCollisionWorld,
+  DEFAULT_CHARACTER_PHYSICS,
+  applyGravity,
+  jumpVelocity,
+  restoreBelowVoid,
+  type CollisionBox,
+} from "./block-collision.ts";
 
 function box(
   minX: number,
@@ -125,4 +132,110 @@ test("does not collide with a block when only touching its face", () => {
   const result = world.move({ x: 0, y: 0, z: 0 }, { x: 0.5, y: 0 });
   assert.equal(result.blocked, false);
   assert.equal(result.position.x, 0.5);
+});
+
+test("lands on a floor while falling", () => {
+  const world = new BlockCollisionWorld([box(-2, -2, 0, 2, 2, 0)]);
+  const result = world.moveVertical({ x: 0, y: 0, z: 1 }, -2);
+  assert.equal(result.grounded, true);
+  assert.equal(result.hitCeiling, false);
+  assert.equal(result.position.z, 0);
+});
+
+test("does not pass through a floor when falling by more than one block", () => {
+  const world = new BlockCollisionWorld([box(-2, -2, 0, 2, 2, 0)]);
+  const result = world.moveVertical({ x: 0, y: 0, z: 3 }, -5);
+  assert.equal(result.grounded, true);
+  assert.equal(result.position.z, 0);
+});
+
+test("stops upward movement at a ceiling", () => {
+  const world = new BlockCollisionWorld([box(-2, -2, 2, 2, 2, 3)]);
+  const result = world.moveVertical({ x: 0, y: 0, z: 0 }, 1);
+  assert.equal(result.hitCeiling, true);
+  assert.equal(result.grounded, false);
+  assert.equal(result.position.z, 0);
+});
+
+test("uses a 0.3-unit head clearance tolerance for two-block gaps", () => {
+  const world = new BlockCollisionWorld([
+    box(-2, -2, 0, 2, 2, 2),
+    box(-2, -2, 4, 2, 2, 5),
+  ]);
+  const result = world.moveVertical({ x: 0, y: 0, z: 2.3 }, -0.1);
+  assert.equal(result.hitCeiling, false);
+  assert.equal(result.grounded, false);
+  assert.equal(result.position.z, 2.2);
+});
+
+test("still detects a ceiling after the head exceeds the clearance tolerance", () => {
+  const world = new BlockCollisionWorld([box(-2, -2, 4.1, 2, 2, 5)]);
+  const result = world.moveVertical({ x: 0, y: 0, z: 2.05 }, 0.4);
+  assert.equal(result.hitCeiling, true);
+  assert.ok(result.position.z <= 2.1);
+});
+
+test("lands on a one-block-high platform after jumping over its side", () => {
+  const world = new BlockCollisionWorld([
+    box(-10, -10, -1, 10, 10, 0),
+    box(1, -1, 0, 2, 1, 1),
+  ]);
+  let position = { x: 0, y: 0, z: 0 };
+  let velocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
+  let grounded = false;
+  const delta = 1 / 60;
+
+  for (let frame = 0; frame < 120; frame += 1) {
+    if (!grounded) {
+      velocity -= 24 * delta;
+      const vertical = world.moveVertical(position, velocity * delta);
+      position = vertical.position;
+      grounded = vertical.grounded;
+      if (vertical.hitCeiling) velocity = 0;
+      if (grounded) velocity = 0;
+    }
+    const horizontal = world.move(
+      position,
+      { x: 5 * delta, y: 0 },
+      undefined,
+      grounded ? 0.5 : 0,
+    );
+    position = horizontal.position;
+    if (grounded && !world.hasSupport(position)) grounded = false;
+    if (grounded && position.z === 1 && position.x > 2) break;
+  }
+
+  assert.equal(grounded, true);
+  assert.equal(position.z, 1);
+  assert.ok(position.x > 2);
+});
+
+test("derives jump velocity from the configurable jump height", () => {
+  const settings = { jumpHeight: 1.5, gravity: 20, terminalVelocity: 18 };
+  assert.equal(jumpVelocity(settings), Math.sqrt(60));
+  assert.equal(DEFAULT_CHARACTER_PHYSICS.jumpHeight, 1.1);
+});
+
+test("caps falling speed at the configured terminal velocity", () => {
+  const settings = {
+    jumpHeight: 1.1,
+    gravity: 24,
+    terminalVelocity: 20,
+  };
+  assert.equal(applyGravity(-19, settings, 1), -20);
+  assert.equal(applyGravity(-5, settings, 0.25), -11);
+  assert.equal(DEFAULT_CHARACTER_PHYSICS.terminalVelocity, 20);
+});
+
+test("restores a character below the void to its respawn position", () => {
+  const respawnPosition = { x: 12.5, y: -4, z: 3 };
+  assert.deepEqual(
+    restoreBelowVoid({ x: 13, y: -4, z: -0.01 }, respawnPosition),
+    respawnPosition,
+  );
+  assert.deepEqual(restoreBelowVoid({ x: 13, y: -4, z: 0 }, respawnPosition), {
+    x: 13,
+    y: -4,
+    z: 0,
+  });
 });

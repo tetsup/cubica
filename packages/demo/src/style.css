@@ -344,6 +344,30 @@ button {
   touch-action: none;
   user-select: none;
 }
+.jump-button {
+  position: absolute;
+  z-index: 3;
+  right: 28px;
+  bottom: 58px;
+  display: none;
+  width: 76px;
+  height: 76px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #ffffffa8;
+  border-radius: 50%;
+  background: #647d50dd;
+  box-shadow: 0 3px 14px #0004;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+  touch-action: manipulation;
+  user-select: none;
+}
+.jump-button:active {
+  background: #819d69;
+  transform: scale(0.96);
+}
 .movement-stick-knob {
   width: 54px;
   height: 54px;
@@ -355,6 +379,9 @@ button {
 }
 @media (pointer: coarse) {
   .movement-stick {
+    display: flex;
+  }
+  .jump-button {
     display: flex;
   }
   .viewport-footer span:last-child {
@@ -386,6 +413,12 @@ button {
   .movement-stick-knob {
     width: 52px;
     height: 52px;
+  }
+  .jump-button {
+    right: 18px;
+    bottom: 48px;
+    width: 70px;
+    height: 70px;
   }
 }
 

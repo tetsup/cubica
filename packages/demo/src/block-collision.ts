@@ -29,6 +29,12 @@ export interface CollisionMoveResult {
   readonly blocked: boolean;
 }
 
+export interface VerticalMoveResult {
+  readonly position: CharacterPosition;
+  readonly grounded: boolean;
+  readonly hitCeiling: boolean;
+}
+
 export const DEFAULT_CHARACTER_BODY: CharacterBody = Object.freeze({
   width: 1,
   depth: 1,
@@ -36,8 +42,47 @@ export const DEFAULT_CHARACTER_BODY: CharacterBody = Object.freeze({
 });
 
 export const DEFAULT_STEP_HEIGHT = 0.5;
+export interface CharacterPhysicsSettings {
+  readonly jumpHeight: number;
+  readonly gravity: number;
+  /** Maximum downward speed in blocks per second. */
+  readonly terminalVelocity: number;
+}
+
+export const DEFAULT_CHARACTER_PHYSICS: CharacterPhysicsSettings =
+  Object.freeze({
+    jumpHeight: 1.1,
+    gravity: 24,
+    terminalVelocity: 20,
+  });
+
+export function jumpVelocity(settings: CharacterPhysicsSettings): number {
+  return Math.sqrt(2 * settings.gravity * settings.jumpHeight);
+}
+
+export function applyGravity(
+  verticalVelocity: number,
+  settings: CharacterPhysicsSettings,
+  delta: number,
+): number {
+  return Math.max(
+    -settings.terminalVelocity,
+    verticalVelocity - settings.gravity * delta,
+  );
+}
+
+export function restoreBelowVoid(
+  position: CharacterPosition,
+  respawnPosition: CharacterPosition,
+  voidLevel = 0,
+): CharacterPosition {
+  return position.z < voidLevel ? { ...respawnPosition } : { ...position };
+}
+export const VERTICAL_COLLISION_TOLERANCE = 0.3;
 const EPSILON = 1e-8;
-const MAX_SUBSTEP = 0.1;
+const MAX_HORIZONTAL_SUBSTEP = 0.1;
+const MAX_VERTICAL_SUBSTEP = 0.05;
+const GROUND_SNAP_DISTANCE = 0.025;
 
 /** Block-level collision world with a horizontal spatial index. */
 export class BlockCollisionWorld {
@@ -75,7 +120,7 @@ export class BlockCollisionWorld {
     const distance = Math.hypot(displacement.x, displacement.y);
     if (distance === 0) return { position: { ...position }, blocked: false };
 
-    const steps = Math.max(1, Math.ceil(distance / MAX_SUBSTEP));
+    const steps = Math.max(1, Math.ceil(distance / MAX_HORIZONTAL_SUBSTEP));
     const deltaX = displacement.x / steps;
     const deltaY = displacement.y / steps;
     let current = { ...position };
@@ -115,9 +160,135 @@ export class BlockCollisionWorld {
     return { position: current, blocked };
   }
 
+  /** Sweeps vertically so floors and ceilings cannot be crossed between frames. */
+  moveVertical(
+    position: CharacterPosition,
+    displacementZ: number,
+    body: CharacterBody = DEFAULT_CHARACTER_BODY,
+  ): VerticalMoveResult {
+    if (Math.abs(displacementZ) <= EPSILON) {
+      return {
+        position: { ...position },
+        grounded: this.hasSupport(position, body),
+        hitCeiling: false,
+      };
+    }
+
+    const steps = Math.max(
+      1,
+      Math.ceil(Math.abs(displacementZ) / MAX_VERTICAL_SUBSTEP),
+    );
+    const deltaZ = displacementZ / steps;
+    let current = { ...position };
+
+    for (let index = 0; index < steps; index += 1) {
+      const candidate = { ...current, z: current.z + deltaZ };
+      if (this.canOccupy(candidate, body)) {
+        current = candidate;
+        continue;
+      }
+
+      if (deltaZ < 0) {
+        const floor = this.findFloorBetween(current, candidate, body);
+        if (floor !== undefined) {
+          return {
+            position: { ...current, z: floor },
+            grounded: true,
+            hitCeiling: false,
+          };
+        }
+      } else {
+        const ceiling = this.findCeilingBetween(current, candidate, body);
+        if (ceiling !== undefined) {
+          return {
+            position: { ...current, z: ceiling - body.height },
+            grounded: false,
+            hitCeiling: true,
+          };
+        }
+      }
+
+      return {
+        position: current,
+        grounded: deltaZ < 0 && this.hasSupport(current, body),
+        hitCeiling: deltaZ > 0,
+      };
+    }
+
+    return {
+      position: current,
+      grounded: deltaZ < 0 && this.hasSupport(current, body),
+      hitCeiling: false,
+    };
+  }
+
+  hasSupport(
+    position: CharacterPosition,
+    body: CharacterBody = DEFAULT_CHARACTER_BODY,
+  ): boolean {
+    const bounds = this.characterBounds(position, body);
+    return this.query({
+      ...bounds,
+      minZ: position.z - GROUND_SNAP_DISTANCE,
+      maxZ: position.z + GROUND_SNAP_DISTANCE,
+    }).some(
+      (box) =>
+        overlapsHorizontal(bounds, box) &&
+        Math.abs(box.maxZ - position.z) <= GROUND_SNAP_DISTANCE,
+    );
+  }
+
   private canOccupy(position: CharacterPosition, body: CharacterBody): boolean {
     const bounds = this.characterBounds(position, body);
     return this.query(bounds).every((box) => !overlaps(bounds, box));
+  }
+
+  private findFloorBetween(
+    current: CharacterPosition,
+    candidate: CharacterPosition,
+    body: CharacterBody,
+  ): number | undefined {
+    const bounds = this.characterBounds(candidate, body);
+    const floors = this.query({
+      ...bounds,
+      minZ: candidate.z - EPSILON,
+      maxZ: current.z + EPSILON,
+    })
+      .filter(
+        (box) =>
+          overlapsHorizontal(bounds, box) &&
+          box.maxZ <= current.z + EPSILON &&
+          box.maxZ >= candidate.z - EPSILON,
+      )
+      .sort((a, b) => b.maxZ - a.maxZ);
+
+    return floors.find((box) =>
+      this.canOccupy({ ...candidate, z: box.maxZ }, body),
+    )?.maxZ;
+  }
+
+  private findCeilingBetween(
+    current: CharacterPosition,
+    candidate: CharacterPosition,
+    body: CharacterBody,
+  ): number | undefined {
+    const bounds = this.characterBounds(candidate, body);
+    const currentTop = this.collisionTop(current.z, body);
+    const candidateTop = this.collisionTop(candidate.z, body);
+    const ceilings = this.query({
+      ...bounds,
+      minZ: currentTop - EPSILON,
+      maxZ: candidateTop + EPSILON,
+    })
+      .filter(
+        (box) =>
+          overlapsHorizontal(bounds, box) &&
+          box.minZ >= currentTop - EPSILON &&
+          box.minZ <= candidateTop + EPSILON,
+      )
+      .sort((a, b) => a.minZ - b.minZ);
+
+    return ceilings[0]?.minZ;
   }
 
   private findStepHeight(
@@ -185,8 +356,14 @@ export class BlockCollisionWorld {
       minY: position.y - body.depth / 2,
       maxY: position.y + body.depth / 2,
       minZ: position.z,
-      maxZ: position.z + body.height,
+      maxZ: this.collisionTop(position.z, body),
     };
+  }
+
+  private collisionTop(z: number, body: CharacterBody): number {
+    const top = z + body.height;
+    const integer = Math.floor(top);
+    return top - integer <= VERTICAL_COLLISION_TOLERANCE ? integer : top;
   }
 
   private query(bounds: CollisionBox): CollisionBox[] {

@@ -15,6 +15,12 @@ import {
   combineMovementInput,
 } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
+import {
+  DEFAULT_CHARACTER_PHYSICS,
+  applyGravity,
+  jumpVelocity,
+  restoreBelowVoid,
+} from "./block-collision.ts";
 import { buildSceneCollisionWorld } from "./scene-collision.ts";
 
 const colors: Record<number, number> = {
@@ -304,6 +310,18 @@ async function main(): Promise<void> {
 
   const animation = new CharacterAnimationPlayer(characterDefinition);
   const pressedKeys = new Set<string>();
+  let jumpRequested = false;
+  let verticalVelocity = 0;
+  const characterState = {
+    position: characterRoot.position,
+    respawnPosition: characterRoot.position.clone(),
+    respawnRotation: characterRoot.rotation.z,
+  };
+  let grounded = collisionWorld.hasSupport(characterState.position);
+  const jumpButton = document.querySelector<HTMLButtonElement>("#jump-button");
+  jumpButton?.addEventListener("click", () => {
+    jumpRequested = true;
+  });
   const movementKeys = new Set([
     "w",
     "a",
@@ -316,6 +334,10 @@ async function main(): Promise<void> {
   ]);
   const onKeyDown = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (!event.repeat) jumpRequested = true;
+    }
     if (movementKeys.has(key)) {
       event.preventDefault();
       pressedKeys.add(key);
@@ -436,16 +458,59 @@ async function main(): Promise<void> {
     const inputStrength = movement.length();
     if (inputStrength > 0) movement.normalize();
     const previousPosition = characterRoot.position.clone();
+    if (jumpRequested && grounded) {
+      verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
+      grounded = false;
+    }
+    jumpRequested = false;
+
+    if (!grounded) {
+      verticalVelocity = applyGravity(
+        verticalVelocity,
+        DEFAULT_CHARACTER_PHYSICS,
+        delta,
+      );
+      const verticalResult = collisionWorld.moveVertical(
+        characterRoot.position,
+        verticalVelocity * delta,
+      );
+      characterRoot.position.set(
+        verticalResult.position.x,
+        verticalResult.position.y,
+        verticalResult.position.z,
+      );
+      grounded = verticalResult.grounded;
+      if (grounded || verticalResult.hitCeiling) verticalVelocity = 0;
+
+      if (characterRoot.position.z < 0) {
+        const respawnPosition = restoreBelowVoid(
+          characterState.position,
+          characterState.respawnPosition,
+        );
+        characterState.position.copy(respawnPosition);
+        characterRoot.rotation.z = characterState.respawnRotation;
+        firstPersonYaw = characterState.respawnRotation + Math.PI / 2;
+        verticalVelocity = 0;
+        grounded = true;
+      }
+    }
+
     const requestedDistance = CHARACTER_MOVE_SPEED * delta * inputStrength;
-    const moveResult = collisionWorld.move(characterRoot.position, {
-      x: movement.x * requestedDistance,
-      y: movement.y * requestedDistance,
-    });
+    const moveResult = collisionWorld.move(
+      characterRoot.position,
+      {
+        x: movement.x * requestedDistance,
+        y: movement.y * requestedDistance,
+      },
+      undefined,
+      grounded ? 0.5 : 0,
+    );
     characterRoot.position.set(
       moveResult.position.x,
       moveResult.position.y,
       moveResult.position.z,
     );
+    if (grounded) grounded = collisionWorld.hasSupport(characterRoot.position);
     const distance = Math.hypot(
       characterRoot.position.x - previousPosition.x,
       characterRoot.position.y - previousPosition.y,
