@@ -10,6 +10,16 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
+test("serves the game manifest as YAML", async () => {
+  const response = await fetch("http://cubica.test/api/games/meadow-village");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /application\/yaml/);
+  const body = await response.text();
+  assert.match(body, /kind: game/);
+  assert.match(body, /scene: \.\.\/scenes\/meadow-village/);
+  assert.match(body, /character: \.\.\/characters\/human/);
+});
+
 test("serves the scene configuration as YAML", async () => {
   const response = await fetch("http://cubica.test/api/scenes/meadow-village");
   assert.equal(response.status, 200);
@@ -122,4 +132,16 @@ test("supports the repository subpath used by GitHub Pages", async () => {
     "http://cubica.test/cubica/api/scenes/meadow-village",
   );
   assert.equal(scene.space.size, 19);
+});
+
+test("loads the playable game through its manifest", async () => {
+  const game = await new SceneLoader().loadGame(
+    "http://cubica.test/api/games/meadow-village",
+  );
+  assert.equal(game.id, "meadow-village");
+  assert.equal(game.scene.name, "Meadow Village");
+  assert.equal(game.scene.space.size, 19);
+  assert.equal(game.player.character.id, "human");
+  assert.deepEqual(game.player.spawn.position, [24, -38, 3]);
+  assert.equal(game.player.spawn.rotation, 0);
 });

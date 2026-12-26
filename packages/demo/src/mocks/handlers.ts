@@ -1,5 +1,10 @@
 import { http, HttpResponse } from "msw";
 
+const games = import.meta.glob<string>("./games/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
 const scenes = import.meta.glob<string>("./scenes/*.yaml", {
   eager: true,
   query: "?raw",
@@ -31,6 +36,10 @@ function yamlResponse(content: string | undefined, path: string): Response {
 }
 
 export const handlers = [
+  http.get("*/api/games/:gameId", ({ params }) => {
+    const key = `./games/${String(params.gameId)}.yaml`;
+    return yamlResponse(games[key], key);
+  }),
   http.get("*/api/scenes/:sceneId", ({ params }) => {
     const key = `./scenes/${String(params.sceneId)}.yaml`;
     return yamlResponse(scenes[key], key);

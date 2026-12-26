@@ -83,17 +83,14 @@ async function main(): Promise<void> {
   });
   status.textContent = "Loading scene assets…";
 
-  const sceneUrl = new URL(
-    `${import.meta.env.BASE_URL}api/scenes/meadow-village`,
+  const gameUrl = new URL(
+    `${import.meta.env.BASE_URL}api/games/meadow-village`,
     window.location.origin,
   ).toString();
   const loader = new SceneLoader();
-  const loadedScene = await loader.load(sceneUrl);
-  const characterUrl = new URL(
-    `${import.meta.env.BASE_URL}api/characters/human`,
-    window.location.origin,
-  ).toString();
-  const characterDefinition = await loader.loadCharacter(characterUrl);
+  const loadedGame = await loader.loadGame(gameUrl);
+  const loadedScene = loadedGame.scene;
+  const characterDefinition = loadedGame.player.character;
   document.querySelector("#scene-name")!.textContent = loadedScene.name;
 
   const scene = new THREE.Scene();
@@ -175,8 +172,8 @@ async function main(): Promise<void> {
   const characterHeight = 2;
   const characterModelHeight = 15;
   characterRoot.scale.setScalar(characterHeight / characterModelHeight);
-  // Terrain assets are three blocks tall, so the character's feet sit at Z=3.
-  characterRoot.position.set(24, -38, 3);
+  characterRoot.position.set(...loadedGame.player.spawn.position);
+  characterRoot.rotation.z = loadedGame.player.spawn.rotation;
   scene.add(characterRoot);
 
   const originMarker = new THREE.AxesHelper(3);
