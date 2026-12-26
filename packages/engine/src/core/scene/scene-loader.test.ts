@@ -51,6 +51,12 @@ function response(body: string, status = 200): Response {
 }
 
 test("loads scene objects and nested voxel assets asynchronously", async () => {
+  const behavior = `version: 1
+kind: behavior
+id: player
+variables: { speed: 0 }
+functions: []
+`;
   const requests: string[] = [];
   const loader = new SceneLoader(async (url) => {
     requests.push(url);
@@ -189,8 +195,18 @@ test("loads a game manifest and resolves its scene and player resources", async 
 kind: game
 id: test-game
 scene: ../scenes/scene.yaml
+controls:
+  - name: move
+    type: joystick
+    screen: gameplay
+    position: { x: 0.1, y: 0.8 }
+  - name: jump
+    type: button
+    screen: gameplay
+    position: { x: 0.9, y: 0.8 }
 player:
   character: ../characters/human.yaml
+  behavior: ../behaviors/player.yaml
   spawn:
     position: [12, -4, 3]
     rotation: 1.25
@@ -203,12 +219,19 @@ nodes:
     position: [0, 0, 0]
 motions: []
 `;
+  const behavior = `version: 1
+kind: behavior
+id: player
+variables: { speed: 0 }
+functions: []
+`;
   const requests: string[] = [];
   const loader = new SceneLoader(async (url) => {
     requests.push(url);
     if (url.endsWith("game.yaml")) return response(game);
     if (url.endsWith("scene.yaml")) return response(sceneYaml);
     if (url.endsWith("human.yaml")) return response(character);
+    if (url.endsWith("player.yaml")) return response(behavior);
     if (url.endsWith("assembly.yaml")) return response(assemblyYaml);
     if (url.endsWith("component.yaml")) return response(componentYaml);
     if (url.endsWith("grid.yaml")) return response(gridYaml);
@@ -218,6 +241,11 @@ motions: []
   const loaded = await loader.loadGame("https://example.test/games/game.yaml");
   assert.equal(loaded.id, "test-game");
   assert.equal(loaded.scene.name, "Test scene");
+  assert.equal(loaded.player.behavior.id, "player");
+  assert.deepEqual(
+    loaded.controls.map((control) => control.name),
+    ["move", "jump"],
+  );
   assert.equal(loaded.player.character.id, "human");
   assert.deepEqual(loaded.player.spawn, {
     position: [12, -4, 3],
@@ -232,8 +260,18 @@ test("rejects invalid player spawn values in a game manifest", async () => {
 kind: game
 id: test-game
 scene: ../scenes/scene.yaml
+controls:
+  - name: move
+    type: joystick
+    screen: gameplay
+    position: { x: 0.1, y: 0.8 }
+  - name: jump
+    type: button
+    screen: gameplay
+    position: { x: 0.9, y: 0.8 }
 player:
   character: ../characters/human.yaml
+  behavior: ../behaviors/player.yaml
   spawn:
     position: [0, 0]
 `;

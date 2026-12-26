@@ -17,6 +17,7 @@ import {
 import { VoxelAssembly } from "../voxel/voxel-assembly.ts";
 import { VoxelGrid } from "../voxel/voxel-grid.ts";
 import { VoxelGridPlacement } from "../voxel/voxel-grid-placement.ts";
+import type { BehaviorDocument } from "../behavior-runtime.ts";
 
 /** Camera coordinates use the engine world convention: right-handed, Z-up. */
 export type SceneCamera = {
@@ -33,17 +34,23 @@ export type LoadedScene = {
   space: Space;
 };
 
+export type LoadedControl = {
+  name: string;
+  type: "joystick" | "button";
+  screen: string;
+  position: { x: number; y: number };
+  label?: string;
+};
+
 export type LoadedGame = {
   id: string;
-  scene: LoadedScene;
+  controls: LoadedControl[];
   player: {
+    behavior: BehaviorDocument;
     character: CharacterDefinition;
-    spawn: {
-      position: [number, number, number];
-      /** World-facing angle in degrees, counterclockwise from +X. */
-      rotation: number;
-    };
+    spawn: { position: [number, number, number]; rotation: number };
   };
+  scene: LoadedScene;
 };
 
 type GridAsset = {
@@ -119,12 +126,11 @@ type GameDocument = {
   kind: "game";
   id: string;
   scene: string;
+  controls: LoadedControl[];
   player: {
     character: string;
-    spawn: {
-      position: [number, number, number];
-      rotation?: number;
-    };
+    behavior: string;
+    spawn: { position: [number, number, number]; rotation?: number };
   };
 };
 
@@ -255,7 +261,9 @@ export class SceneLoader {
       !document.id ||
       !document.scene ||
       !document.player?.character ||
-      !document.player.spawn
+      !document.player.behavior ||
+      !document.player.spawn ||
+      !Array.isArray(document.controls)
     ) {
       throw new TypeError("Invalid game manifest");
     }
@@ -265,14 +273,35 @@ export class SceneLoader {
       throw new TypeError("Player spawn rotation must be a finite number");
     }
 
-    const [scene, character] = await Promise.all([
+    const [scene, character, behavior] = await Promise.all([
       this.load(new URL(document.scene, url).toString()),
       this.loadCharacter(new URL(document.player.character, url).toString()),
+      this.loadBehavior(new URL(document.player.behavior, url).toString()),
     ]);
+    const controlNames = new Set<string>();
+    for (const control of document.controls) {
+      if (
+        !control.name ||
+        controlNames.has(control.name) ||
+        ![control.position?.x, control.position?.y].every(
+          (value) =>
+            typeof value === "number" &&
+            Number.isFinite(value) &&
+            value >= 0 &&
+            value <= 1,
+        ) ||
+        !["joystick", "button"].includes(control.type) ||
+        !control.screen
+      )
+        throw new TypeError("Invalid control definition");
+      controlNames.add(control.name);
+    }
     return {
       id: document.id,
       scene,
+      controls: document.controls,
       player: {
+        behavior,
         character,
         spawn: {
           position: [...document.player.spawn.position],
@@ -323,6 +352,20 @@ export class SceneLoader {
     for (const instance of instances) space.addObject(instance);
 
     return { name: document.name, camera: document.camera, space };
+  }
+
+  /** Loads a version-1 YAML behavior program. */
+  async loadBehavior(url: string): Promise<BehaviorDocument> {
+    const document = await this.fetchYaml<BehaviorDocument>(url);
+    if (
+      document.version !== 1 ||
+      document.kind !== "behavior" ||
+      !document.id ||
+      !document.variables ||
+      !Array.isArray(document.functions)
+    )
+      throw new TypeError("Invalid behavior document");
+    return document;
   }
 
   /** Loads a YAML character definition and the voxel assets referenced by its skeleton nodes. */

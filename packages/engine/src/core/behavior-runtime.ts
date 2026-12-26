@@ -1,17 +1,36 @@
-import { worldDirectionFromAngle } from "./math/world-coordinate-system.ts";
+export type BehaviorExpression =
+  | number
+  | boolean
+  | string
+  | { sum: BehaviorExpression[] }
+  | { subtract: [BehaviorExpression, BehaviorExpression] }
+  | { multiply: BehaviorExpression[] }
+  | { input: { name: string; property: string } };
 
-/** Angles use degrees in the world XY plane: +X is 0° and positive is counterclockwise. */
-export type BehaviorInstruction =
-  | { type: "set-movement-from-input" }
-  | { type: "jump-if-pressed" }
-  | { type: "yield" };
+export type BehaviorSequence = Array<
+  | { set: Record<string, BehaviorExpression> }
+  | { move: { direction: BehaviorExpression; speed: BehaviorExpression } }
+  | { jump: Record<string, never> }
+  | { control: { name: string; visible: boolean } }
+  | { if: { condition: BehaviorExpression; sequences: BehaviorSequence } }
+  | { yield: Record<string, never> }
+>;
+
+export type BehaviorDocument = {
+  version: 1;
+  kind: "behavior";
+  id: string;
+  variables: Record<string, number | boolean>;
+  functions: Array<{ on: "tick"; sequences: BehaviorSequence }>;
+};
 
 export type BehaviorInput = {
-  /** Camera-relative input axes: +Y is forward and -X is left. */
-  readonly movement: { readonly x: number; readonly y: number };
-  /** Camera heading in world degrees, measured counterclockwise from +X. */
-  readonly cameraAngle: number;
-  readonly jumpPressed: boolean;
+  readonly camera_direction: number;
+  readonly joystick_direction: number;
+  readonly joystick_velocity: number;
+  readonly jump_pressed: boolean;
+  readonly delta_time: number;
+  readonly controls: Record<string, Record<string, number | boolean>>;
 };
 
 export type MovementCommand = {
@@ -22,65 +41,107 @@ export type MovementCommand = {
 export type BehaviorOutput = {
   readonly movement: MovementCommand;
   readonly jumpRequested: boolean;
+  readonly controlVisibility: Readonly<Record<string, boolean>>;
 };
 
-/** A small cooperative interpreter. A yield ends the current frame's execution. */
+/** Executes one tick of a YAML-defined behavior against per-instance variables. */
 export class BehaviorRuntime {
-  private programCounter = 0;
+  private readonly variables: Record<string, number | boolean>;
   private movement: MovementCommand = { directionAngle: 0, speed: 0 };
+  private jumpRequested = false;
+  private readonly controlVisibility: Record<string, boolean> = {};
 
-  constructor(
-    private readonly program: readonly BehaviorInstruction[],
-    private readonly maximumMoveSpeed: number,
-  ) {
-    if (program.length === 0)
-      throw new Error("Behavior program cannot be empty");
-    if (!Number.isFinite(maximumMoveSpeed) || maximumMoveSpeed < 0)
-      throw new Error("Maximum movement speed must be a non-negative number");
-    if (program[program.length - 1]?.type !== "yield")
-      throw new Error("Behavior program must end with a yield instruction");
+  constructor(private readonly document: BehaviorDocument) {
+    if (document.version !== 1 || document.kind !== "behavior")
+      throw new TypeError("Invalid behavior document");
+    if (!document.id || !Array.isArray(document.functions))
+      throw new TypeError("Behavior requires an id and functions");
+    this.variables = { ...document.variables };
   }
 
   step(input: BehaviorInput): BehaviorOutput {
-    let jumpRequested = false;
-    let executed = 0;
+    this.jumpRequested = false;
+    const tick = this.document.functions.filter((fn) => fn.on === "tick");
+    for (const fn of tick) this.execute(fn.sequences, input);
+    return {
+      movement: this.movement,
+      jumpRequested: this.jumpRequested,
+      controlVisibility: { ...this.controlVisibility },
+    };
+  }
 
-    while (executed < this.program.length) {
-      const instruction = this.program[this.programCounter];
-      this.programCounter = (this.programCounter + 1) % this.program.length;
-      executed += 1;
-
-      switch (instruction.type) {
-        case "set-movement-from-input": {
-          const x = input.movement.x;
-          const y = input.movement.y;
-          const strength = Math.min(1, Math.hypot(x, y));
-          this.movement = {
-            directionAngle:
-              strength === 0
-                ? this.movement.directionAngle
-                : input.cameraAngle + (Math.atan2(-x, y) * 180) / Math.PI,
-            speed: this.maximumMoveSpeed * strength,
-          };
-          break;
-        }
-        case "jump-if-pressed":
-          jumpRequested = input.jumpPressed;
-          break;
-        case "yield":
-          return { movement: this.movement, jumpRequested };
-      }
+  private evaluate(
+    expression: BehaviorExpression,
+    input: BehaviorInput,
+  ): number | boolean {
+    if (typeof expression === "number" || typeof expression === "boolean")
+      return expression;
+    if (typeof expression === "string") {
+      if (expression in input)
+        return input[expression as keyof BehaviorInput] as number | boolean;
+      if (expression in this.variables) return this.variables[expression]!;
+      throw new Error(`Unknown behavior variable: ${expression}`);
     }
-
-    throw new Error(
-      "Behavior program did not yield within one execution cycle",
+    if ("input" in expression) {
+      const value =
+        input.controls[expression.input.name]?.[expression.input.property];
+      if (value === undefined)
+        throw new Error(
+          `Unknown input ${expression.input.name}.${expression.input.property}`,
+        );
+      return value;
+    }
+    if ("sum" in expression)
+      return expression.sum.reduce<number>(
+        (sum, item) => sum + this.number(this.evaluate(item, input)),
+        0,
+      );
+    if ("subtract" in expression)
+      return (
+        this.number(this.evaluate(expression.subtract[0], input)) -
+        this.number(this.evaluate(expression.subtract[1], input))
+      );
+    return expression.multiply.reduce<number>(
+      (product, item) => product * this.number(this.evaluate(item, input)),
+      1,
     );
   }
-}
 
-/** The player is controlled by the same script runtime used by future mob behaviors. */
-export const PLAYER_CONTROL_SCRIPT: readonly BehaviorInstruction[] = [
-  { type: "set-movement-from-input" },
-  { type: "jump-if-pressed" },
-  { type: "yield" },
-];
+  private number(value: number | boolean): number {
+    if (typeof value !== "number" || !Number.isFinite(value))
+      throw new TypeError("Expected a finite numeric behavior value");
+    return value;
+  }
+
+  private execute(sequences: BehaviorSequence, input: BehaviorInput): void {
+    for (const instruction of sequences) {
+      if ("set" in instruction) {
+        for (const [name, expression] of Object.entries(instruction.set)) {
+          if (!(name in this.variables))
+            throw new Error(`Unknown behavior variable: ${name}`);
+          this.variables[name] = this.evaluate(expression, input);
+        }
+      } else if ("move" in instruction) {
+        this.movement = {
+          directionAngle: this.number(
+            this.evaluate(instruction.move.direction, input),
+          ),
+          speed: Math.max(
+            0,
+            this.number(this.evaluate(instruction.move.speed, input)),
+          ),
+        };
+      } else if ("jump" in instruction) {
+        this.jumpRequested = true;
+      } else if ("control" in instruction) {
+        this.controlVisibility[instruction.control.name] =
+          instruction.control.visible;
+      } else if ("if" in instruction) {
+        if (this.evaluate(instruction.if.condition, input))
+          this.execute(instruction.if.sequences, input);
+      } else if ("yield" in instruction) {
+        return;
+      }
+    }
+  }
+}

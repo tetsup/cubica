@@ -437,3 +437,73 @@ button {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+
+.game-controls {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+}
+.game-control {
+  position: absolute;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+}
+.game-control-joystick {
+  width: 132px;
+  height: 132px;
+  border: 1px solid #ffffff75;
+  border-radius: 50%;
+  background: #20242d55;
+  box-shadow: 0 3px 14px #0003;
+}
+.game-control-knob {
+  width: 54px;
+  height: 54px;
+  border: 1px solid #ffffffa8;
+  border-radius: 50%;
+  background: #e7eaf0bb;
+  box-shadow: 0 2px 8px #0004;
+  pointer-events: none;
+}
+.game-control-button {
+  width: 76px;
+  height: 76px;
+  border: 1px solid #ffffffa8;
+  border-radius: 50%;
+  background: #647d50dd;
+  box-shadow: 0 3px 14px #0004;
+  color: white;
+  font-size: 13px;
+  font-weight: 700;
+}
+.game-control-button:active {
+  background: #819d69;
+  transform: translate(-50%, -50%) scale(0.96);
+}
+.game-control[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .game-control-joystick {
+    display: flex;
+  }
+  .game-control-button {
+    display: flex;
+  }
+}
+@media (max-width: 640px) {
+  .game-control-joystick {
+    width: 124px;
+    height: 124px;
+  }
+  .game-control-button {
+    width: 70px;
+    height: 70px;
+  }
+}

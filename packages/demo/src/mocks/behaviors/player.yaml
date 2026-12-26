@@ -1,0 +1,34 @@
+version: 1
+kind: behavior
+id: player
+variables:
+  direction: 0
+  speed: 0
+functions:
+  - on: tick
+    sequences:
+      - set:
+          direction:
+            sum:
+              - camera_direction
+              - input:
+                  name: move
+                  property: direction
+      - set:
+          speed:
+            multiply:
+              - input:
+                  name: move
+                  property: velocity
+              - 5
+      - move:
+          direction: direction
+          speed: speed
+      - if:
+          condition:
+            input:
+              name: jump
+              property: pressed
+          sequences:
+            - jump: {}
+      - yield: {}

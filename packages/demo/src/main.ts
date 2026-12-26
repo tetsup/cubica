@@ -4,7 +4,6 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   BehaviorRuntime,
   CharacterAnimationPlayer,
-  PLAYER_CONTROL_SCRIPT,
   SceneLoader,
   WORLD_UP,
   worldDirectionFromAngle,
@@ -308,9 +307,96 @@ async function main(): Promise<void> {
   }
 
   const animation = new CharacterAnimationPlayer(characterDefinition);
-  const behavior = new BehaviorRuntime(PLAYER_CONTROL_SCRIPT, 5);
+  const behavior = new BehaviorRuntime(loadedGame.player.behavior);
   const pressedKeys = new Set<string>();
-  let jumpRequested = false;
+  let keyboardJumpPressed = false;
+  const controlValues: Record<string, Record<string, number | boolean>> = {};
+  const controlElements = new Map<string, HTMLElement>();
+  const joystickValues = new Map<string, { x: number; y: number }>();
+  const controlRoot = document.querySelector<HTMLElement>("#game-controls");
+  if (!controlRoot) throw new Error("Game control container is missing");
+  for (const definition of loadedGame.controls) {
+    const element = document.createElement(
+      definition.type === "button" ? "button" : "div",
+    );
+    element.className =
+      definition.type === "button"
+        ? "game-control game-control-button"
+        : "game-control game-control-joystick";
+    element.style.left = `${definition.position.x * 100}%`;
+    element.style.top = `${definition.position.y * 100}%`;
+    element.setAttribute("aria-label", definition.label ?? definition.name);
+    if (definition.type === "button") {
+      const button = element as HTMLButtonElement;
+      button.type = "button";
+      button.textContent = definition.label ?? definition.name;
+      controlValues[definition.name] = { pressed: false };
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        controlValues[definition.name]!.pressed = true;
+      });
+      const release = () => {
+        controlValues[definition.name]!.pressed = false;
+      };
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    } else {
+      const joystickElement = element as HTMLDivElement;
+      element.setAttribute("role", "application");
+      const knob = document.createElement("div");
+      knob.className = "game-control-knob";
+      element.append(knob);
+      const value = { x: 0, y: 0 };
+      joystickValues.set(definition.name, value);
+      controlValues[definition.name] = { direction: 0, velocity: 0 };
+      let pointerId: number | undefined;
+      const update = (event: PointerEvent) => {
+        const bounds = element.getBoundingClientRect();
+        const radius = Math.min(bounds.width, bounds.height) * 0.34;
+        const dx = event.clientX - (bounds.left + bounds.width / 2);
+        const dy = event.clientY - (bounds.top + bounds.height / 2);
+        const distance = Math.hypot(dx, dy);
+        const scale = distance > radius ? radius / distance : 1;
+        const x = dx * scale;
+        const y = dy * scale;
+        value.x = x / radius;
+        value.y = -y / radius;
+        controlValues[definition.name]!.direction =
+          (Math.atan2(-value.x, value.y) * 180) / Math.PI;
+        controlValues[definition.name]!.velocity = Math.min(
+          1,
+          Math.hypot(value.x, value.y),
+        );
+        knob.style.transform = `translate(${x}px, ${y}px)`;
+      };
+      const reset = () => {
+        pointerId = undefined;
+        value.x = 0;
+        value.y = 0;
+        controlValues[definition.name]!.velocity = 0;
+        knob.style.transform = "translate(0, 0)";
+      };
+      joystickElement.addEventListener("pointerdown", (event) => {
+        if (pointerId !== undefined) return;
+        event.preventDefault();
+        pointerId = event.pointerId;
+        joystickElement.setPointerCapture(event.pointerId);
+        update(event);
+      });
+      joystickElement.addEventListener("pointermove", (event) => {
+        if (event.pointerId === pointerId) update(event);
+      });
+      joystickElement.addEventListener("pointerup", (event) => {
+        if (event.pointerId === pointerId) reset();
+      });
+      joystickElement.addEventListener("pointercancel", reset);
+      joystickElement.addEventListener("lostpointercapture", reset);
+    }
+    controlRoot.append(element);
+    controlElements.set(definition.name, element);
+  }
   let verticalVelocity = 0;
   const characterState = {
     position: characterRoot.position,
@@ -318,11 +404,6 @@ async function main(): Promise<void> {
     respawnRotation: characterRoot.rotation.z,
   };
   let grounded = collisionWorld.hasSupport(characterState.position);
-  const jumpButton = document.querySelector<HTMLButtonElement>("#jump-button");
-  jumpButton?.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
-    jumpRequested = true;
-  });
   const movementKeys = new Set([
     "w",
     "a",
@@ -337,7 +418,7 @@ async function main(): Promise<void> {
     const key = event.key.toLowerCase();
     if (event.code === "Space") {
       event.preventDefault();
-      if (!event.repeat) jumpRequested = true;
+      if (!event.repeat) keyboardJumpPressed = true;
     }
     if (movementKeys.has(key)) {
       event.preventDefault();
@@ -348,50 +429,11 @@ async function main(): Promise<void> {
     pressedKeys.delete(event.key.toLowerCase());
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
-  window.addEventListener("blur", () => pressedKeys.clear());
-
-  const joystickElement =
-    document.querySelector<HTMLElement>("#movement-stick");
-  const joystickKnob = document.querySelector<HTMLElement>(
-    "#movement-stick-knob",
-  );
-  const joystickInput = { x: 0, y: 0 };
-  let joystickPointerId: number | undefined;
-  const updateJoystick = (event: PointerEvent) => {
-    if (!joystickElement || !joystickKnob) return;
-    const bounds = joystickElement.getBoundingClientRect();
-    const radius = Math.min(bounds.width, bounds.height) * 0.34;
-    const dx = event.clientX - (bounds.left + bounds.width / 2);
-    const dy = event.clientY - (bounds.top + bounds.height / 2);
-    const distance = Math.hypot(dx, dy);
-    const scale = distance > radius ? radius / distance : 1;
-    const x = dx * scale;
-    const y = dy * scale;
-    joystickInput.x = x / radius;
-    joystickInput.y = -y / radius;
-    joystickKnob.style.transform = `translate(${x}px, ${y}px)`;
-  };
-  const resetJoystick = () => {
-    joystickPointerId = undefined;
-    joystickInput.x = 0;
-    joystickInput.y = 0;
-    if (joystickKnob) joystickKnob.style.transform = "translate(0, 0)";
-  };
-  joystickElement?.addEventListener("pointerdown", (event: PointerEvent) => {
-    if (joystickPointerId !== undefined) return;
-    event.preventDefault();
-    joystickPointerId = event.pointerId;
-    joystickElement.setPointerCapture(event.pointerId);
-    updateJoystick(event);
+  window.addEventListener("blur", () => {
+    pressedKeys.clear();
+    for (const values of Object.values(controlValues))
+      if ("pressed" in values) values.pressed = false;
   });
-  joystickElement?.addEventListener("pointermove", (event: PointerEvent) => {
-    if (event.pointerId === joystickPointerId) updateJoystick(event);
-  });
-  joystickElement?.addEventListener("pointerup", (event: PointerEvent) => {
-    if (event.pointerId === joystickPointerId) resetJoystick();
-  });
-  joystickElement?.addEventListener("pointercancel", resetJoystick);
-  joystickElement?.addEventListener("lostpointercapture", resetJoystick);
 
   const resize = () => {
     const width = viewport.clientWidth;
@@ -442,25 +484,42 @@ async function main(): Promise<void> {
   const movement = new THREE.Vector3();
   const animate = () => {
     const delta = Math.min(clock.getDelta(), 0.05);
-    const input = combineMovementInput(
-      {
-        x:
-          Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
-          Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
-        y:
-          Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
-          Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
-      },
-      joystickInput,
-    );
+    const keyboardInput = {
+      x:
+        Number(pressedKeys.has("d") || pressedKeys.has("arrowright")) -
+        Number(pressedKeys.has("a") || pressedKeys.has("arrowleft")),
+      y:
+        Number(pressedKeys.has("w") || pressedKeys.has("arrowup")) -
+        Number(pressedKeys.has("s") || pressedKeys.has("arrowdown")),
+    };
+    const primaryJoystick = joystickValues.get("move") ?? { x: 0, y: 0 };
+    const input = combineMovementInput(keyboardInput, primaryJoystick);
     const cameraForward = camera.getWorldDirection(new THREE.Vector3());
     const cameraAngle =
       (Math.atan2(cameraForward.y, cameraForward.x) * 180) / Math.PI;
+    const joystickDirection =
+      input.x === 0 && input.y === 0
+        ? 0
+        : (Math.atan2(-input.x, input.y) * 180) / Math.PI;
+    if (controlValues.move) {
+      controlValues.move.direction = joystickDirection;
+      controlValues.move.velocity = Math.min(1, Math.hypot(input.x, input.y));
+    }
     const behaviorOutput = behavior.step({
-      movement: input,
-      cameraAngle,
-      jumpPressed: jumpRequested,
+      camera_direction: cameraAngle,
+      joystick_direction: joystickDirection,
+      joystick_velocity: Math.min(1, Math.hypot(input.x, input.y)),
+      jump_pressed: Boolean(controlValues.jump?.pressed) || keyboardJumpPressed,
+      delta_time: delta,
+      controls: controlValues,
     });
+    keyboardJumpPressed = false;
+    for (const [name, visible] of Object.entries(
+      behaviorOutput.controlVisibility,
+    )) {
+      const element = controlElements.get(name);
+      if (element) element.hidden = !visible;
+    }
     const movementSpeed = behaviorOutput.movement.speed;
     const movementAngle = behaviorOutput.movement.directionAngle;
     const worldDirection = worldDirectionFromAngle(movementAngle);
@@ -470,7 +529,6 @@ async function main(): Promise<void> {
       verticalVelocity = jumpVelocity(DEFAULT_CHARACTER_PHYSICS);
       grounded = false;
     }
-    jumpRequested = false;
 
     if (!grounded) {
       verticalVelocity = applyGravity(

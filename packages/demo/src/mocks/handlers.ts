@@ -15,6 +15,11 @@ const chunks = import.meta.glob<string>("./chunks/*.yaml", {
   query: "?raw",
   import: "default",
 });
+const behaviors = import.meta.glob<string>("./behaviors/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
 const characters = import.meta.glob<string>("./characters/*.yaml", {
   eager: true,
   query: "?raw",
@@ -47,6 +52,10 @@ export const handlers = [
   http.get("*/api/chunks/:chunkId", ({ params }) => {
     const key = `./chunks/${String(params.chunkId)}.yaml`;
     return yamlResponse(chunks[key], key);
+  }),
+  http.get("*/api/behaviors/:behaviorId", ({ params }) => {
+    const key = `./behaviors/${String(params.behaviorId)}.yaml`;
+    return yamlResponse(behaviors[key], key);
   }),
   http.get("*/api/characters/:characterId", ({ params }) => {
     const key = `./characters/${String(params.characterId)}.yaml`;
