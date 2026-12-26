@@ -33,16 +33,31 @@ test("serves the scene configuration as YAML", async () => {
   assert.match(body, /\.\.\/chunks\/0_-1/);
 });
 
-test("serves reusable grid and assembly assets as YAML", async () => {
+test("serves reusable component assets as YAML", async () => {
   const gridResponse = await fetch(
     "http://cubica.test/api/assets/grass-ground",
   );
   assert.equal(gridResponse.status, 200);
   assert.match(await gridResponse.text(), /kind: voxel-grid/);
 
-  const assemblyResponse = await fetch("http://cubica.test/api/assets/cottage");
-  assert.equal(assemblyResponse.status, 200);
-  assert.match(await assemblyResponse.text(), /kind: voxel-assembly/);
+  const componentResponse = await fetch(
+    "http://cubica.test/api/assets/foundation",
+  );
+  assert.equal(componentResponse.status, 200);
+  assert.match(await componentResponse.text(), /kind: voxel-grid/);
+
+  const compositeComponentResponse = await fetch(
+    "http://cubica.test/api/assets/door-assembly",
+  );
+  assert.equal(compositeComponentResponse.status, 200);
+  assert.match(await compositeComponentResponse.text(), /kind: voxel-assembly/);
+
+  for (const formerBuildingAsset of ["cottage", "workshop", "tower", "tree"]) {
+    const response = await fetch(
+      `http://cubica.test/api/assets/${formerBuildingAsset}`,
+    );
+    assert.equal(response.status, 404);
+  }
 });
 
 test("serves the humanoid character and its articulated part assets", async () => {
@@ -79,40 +94,38 @@ test("returns 404 for unknown scene and asset IDs", async () => {
   assert.equal(characterResponse.status, 404);
 });
 
-test("loads the complete village through the mocked HTTP API", async () => {
+test("loads the complete village as independent block objects", async () => {
   const scene = await new SceneLoader().load(
     "http://cubica.test/api/scenes/meadow-village",
   );
   assert.equal(scene.name, "Meadow Village");
-  assert.equal(scene.space.size, 19);
-  assert.equal(
-    scene.space.getObject("cottage")?.definition.rig.roots[0]?.assembly.size,
-    16,
-  );
-  assert.equal(
-    scene.space.getObject("workshop")?.definition.rig.roots[0]?.assembly.size,
-    18,
-  );
-  const expectedBuildingVoxelCounts = {
+  assert.equal(scene.space.size, 57);
+
+  const expectedVoxelCounts = {
     cottage: 474,
     workshop: 522,
     watchtower: 472,
   };
-  for (const [objectId, expectedVoxelCount] of Object.entries(
-    expectedBuildingVoxelCounts,
+  for (const [prefix, expectedVoxelCount] of Object.entries(
+    expectedVoxelCounts,
   )) {
-    const object = scene.space.getObject(objectId);
-    assert.deepEqual(object?.transform.scale, { x: 1, y: 1, z: 1 });
-    const placements = object?.definition.rig.roots[0]?.assembly.placementsView;
-    assert.ok(placements && placements.length > 0);
+    const objects = scene.space.objectsView.filter((object) =>
+      object.id.startsWith(`${prefix}-`),
+    );
+    assert.ok(objects.length > 1);
     let voxelCount = 0;
-    for (const placement of placements) {
+    for (const object of objects) {
+      assert.deepEqual(object.transform.scale, { x: 1, y: 1, z: 1 });
+      const placements =
+        object.definition.rig.roots[0]?.assembly.placementsView;
+      assert.equal(placements?.length, 1);
+      const placement = placements![0]!;
       assert.deepEqual(placement.grid.size, { x: 8, y: 8, z: 8 });
       assert.ok(
         [
-          placement.transform.position.x,
-          placement.transform.position.y,
-          placement.transform.position.z,
+          object.transform.position.x,
+          object.transform.position.y,
+          object.transform.position.z,
         ].every(Number.isInteger),
       );
       voxelCount += placement.grid
@@ -121,6 +134,15 @@ test("loads the complete village through the mocked HTTP API", async () => {
     }
     assert.equal(voxelCount, expectedVoxelCount);
   }
+
+  assert.equal(scene.space.getObject("cottage"), undefined);
+  assert.equal(scene.space.getObject("workshop"), undefined);
+  assert.equal(scene.space.getObject("watchtower"), undefined);
+  assert.ok(
+    scene.space
+      .getChunk(1, -1)
+      ?.objectsView.some((object) => object.id.startsWith("workshop-")),
+  );
 });
 
 test("loads the human character definition through the mocked HTTP API", async () => {
@@ -158,7 +180,7 @@ test("supports the repository subpath used by GitHub Pages", async () => {
   const scene = await new SceneLoader().load(
     "http://cubica.test/cubica/api/scenes/meadow-village",
   );
-  assert.equal(scene.space.size, 19);
+  assert.equal(scene.space.size, 57);
 });
 
 test("loads the playable game through its manifest", async () => {
@@ -170,7 +192,7 @@ test("loads the playable game through its manifest", async () => {
   assert.equal(game.settings.view.default, "overview");
   assert.equal(game.settings.editing.floodFill, true);
   assert.equal(game.scene.name, "Meadow Village");
-  assert.equal(game.scene.space.size, 19);
+  assert.equal(game.scene.space.size, 57);
   assert.equal(game.player.character.id, "human");
   assert.equal(game.player.behavior.id, "player");
   assert.deepEqual(

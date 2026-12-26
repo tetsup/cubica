@@ -4,6 +4,20 @@ coordinates:
   - 0
   - -2
 objects:
+  - id: tree-1-0
+    asset: ../assets/tree-trunk
+    transform:
+      position:
+        - 4
+        - -43
+        - 3
+  - id: tree-1-1
+    asset: ../assets/tree-crown
+    transform:
+      position:
+        - 4
+        - -43
+        - 3
   - id: terrain-0-2
     asset: ../assets/grass-ground
     transform:
@@ -25,27 +39,53 @@ objects:
         - 0
         - -48
         - 0
-  - id: watchtower
-    asset: ../assets/tower
+  - id: watchtower-0
+    asset: ../assets/foundation
     transform:
       position:
-        - 9
+        - 1
         - -35
         - 3
       rotation:
         - 0
         - 0
-        - 0.707107
-        - -0.707107
-  - id: tree-4
-    asset: ../assets/tree
+        - 0.7071067811865476
+        - -0.7071067811865476
+  - id: watchtower-1
+    asset: ../assets/tower-shaft
     transform:
       position:
-        - 2
-        - -45
-        - 3
+        - 1
+        - -35
+        - 4
       rotation:
         - 0
         - 0
-        - 0
+        - 0.7071067811865476
+        - -0.7071067811865476
+  - id: watchtower-2
+    asset: ../assets/roof
+    transform:
+      position:
         - 1
+        - -35
+        - 11
+      rotation:
+        - 0
+        - 0
+        - 0.7071067811865476
+        - -0.7071067811865476
+  - id: tree-4-0
+    asset: ../assets/tree-trunk
+    transform:
+      position:
+        - 2
+        - -61
+        - 3
+  - id: tree-4-1
+    asset: ../assets/tree-crown
+    transform:
+      position:
+        - 2
+        - -61
+        - 3

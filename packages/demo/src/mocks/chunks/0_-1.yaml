@@ -46,39 +46,115 @@ objects:
         - 0
         - -32
         - 0
-  - id: cottage
-    asset: ../assets/cottage
+  - id: cottage-0
+    asset: ../assets/foundation
     transform:
       position:
         - 7
-        - -8
+        - -16
         - 3
-      rotation:
-        - 0
-        - 0
-        - 0
-        - 1
-  - id: workshop
-    asset: ../assets/workshop
+  - id: cottage-1
+    asset: ../assets/wall-front
     transform:
       position:
-        - 27
-        - -24
-        - 3
-      rotation:
-        - 0
-        - 0
-        - 0.707107
-        - 0.707107
-  - id: tree-1
-    asset: ../assets/tree
-    transform:
-      position:
+        - 7
+        - -16
         - 4
-        - -27
-        - 3
-      rotation:
-        - 0
-        - 0
-        - 0
-        - 1
+  - id: cottage-2
+    asset: ../assets/wall-back
+    transform:
+      position:
+        - 7
+        - -16
+        - 4
+  - id: cottage-3
+    asset: ../assets/wall-side-window
+    transform:
+      position:
+        - 7
+        - -16
+        - 4
+  - id: cottage-4
+    asset: ../assets/wall-side-window
+    transform:
+      position:
+        - 14
+        - -16
+        - 4
+  - id: cottage-5
+    asset: ../assets/door
+    transform:
+      position:
+        - 10
+        - -16
+        - 4
+  - id: cottage-6
+    asset: ../assets/window-front-frame
+    transform:
+      position:
+        - 9
+        - -16
+        - 7
+  - id: cottage-7
+    asset: ../assets/window-front-glass
+    transform:
+      position:
+        - 9
+        - -16
+        - 7
+  - id: cottage-8
+    asset: ../assets/window-front-frame
+    transform:
+      position:
+        - 12
+        - -16
+        - 7
+  - id: cottage-9
+    asset: ../assets/window-front-glass
+    transform:
+      position:
+        - 12
+        - -16
+        - 7
+  - id: cottage-10
+    asset: ../assets/window-side-frame
+    transform:
+      position:
+        - 7
+        - -19
+        - 7
+  - id: cottage-11
+    asset: ../assets/window-side-glass
+    transform:
+      position:
+        - 7
+        - -19
+        - 7
+  - id: cottage-12
+    asset: ../assets/window-side-frame
+    transform:
+      position:
+        - 14
+        - -19
+        - 7
+  - id: cottage-13
+    asset: ../assets/window-side-glass
+    transform:
+      position:
+        - 14
+        - -19
+        - 7
+  - id: cottage-14
+    asset: ../assets/roof
+    transform:
+      position:
+        - 7
+        - -16
+        - 9
+  - id: cottage-15
+    asset: ../assets/chimney
+    transform:
+      position:
+        - 7
+        - -21
+        - 9

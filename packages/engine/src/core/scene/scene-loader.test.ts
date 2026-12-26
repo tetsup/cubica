@@ -74,8 +74,8 @@ functions: []
   const first = scene.space.getObject("first");
   const assembly = first?.definition.rig.roots[0]?.assembly;
   assert.equal(assembly?.size, 1);
-  assert.equal(first?.transform.position.x, 10);
-  assert.equal(assembly?.placementsView[0]?.transform.position.x, 3);
+  assert.equal(first?.transform.position.x, 13);
+  assert.equal(assembly?.placementsView[0]?.transform.position.x, 0);
   const firstGrid = assembly?.placementsView[0]?.grid;
   const secondGrid =
     scene.space.getObject("second")?.definition.rig.roots[0]?.assembly
@@ -90,6 +90,53 @@ functions: []
     "https://example.test/assets/component.yaml",
     "https://example.test/assets/grid.yaml",
   ]);
+});
+
+test("expands a composite asset into independent block objects", async () => {
+  const multiGridAssembly = `version: 1\nkind: voxel-assembly\nplacements:\n  - asset: /assets/grid.yaml\n    transform: { position: [0, 0, 0] }\n  - asset: /assets/grid.yaml\n    transform: { position: [1, 0, 0] }\n`;
+  const sceneDocument = sceneYaml.replaceAll(
+    "/assets/assembly.yaml",
+    "/assets/multi.yaml",
+  );
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(sceneDocument);
+    if (url.endsWith("multi.yaml")) return response(multiGridAssembly);
+    if (url.endsWith("grid.yaml")) return response(gridYaml);
+    return response("missing", 404);
+  });
+  const scene = await loader.load("https://example.test/scene.yaml");
+  assert.equal(scene.space.size, 4);
+  const first = scene.space.getObject("first#0");
+  const second = scene.space.getObject("first#1");
+  assert.ok(first);
+  assert.ok(second);
+  assert.equal(first.definition.rig.roots[0]?.assembly.size, 1);
+  assert.equal(second.definition.rig.roots[0]?.assembly.size, 1);
+  assert.equal(second.transform.position.x, 11);
+  const firstGrid =
+    first.definition.rig.roots[0]!.assembly.placementsView[0]!.grid;
+  const secondGrid =
+    second.definition.rig.roots[0]!.assembly.placementsView[0]!.grid;
+  firstGrid.set(0, 0, 0, 0);
+  assert.equal(secondGrid.get(0, 0, 0), 4);
+});
+
+test("keeps multi-cell assets as one block object", async () => {
+  const scene = `version: 1\nname: Door test\ncamera: { position: [1, 1, 1], target: [0, 0, 0], fov: 50, near: 0.1, far: 100 }\nspace:\n  objects:\n    - id: door\n      asset: /assets/door.yaml\n`;
+  const door = `version: 1\nkind: voxel-grid\nsize: [1, 2, 1]\nboxes:\n  - from: [0, 0, 0]\n    to: [1, 2, 1]\n    material: 5\n`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(scene);
+    if (url.endsWith("door.yaml")) return response(door);
+    return response("missing", 404);
+  });
+  const loaded = await loader.load("https://example.test/scene.yaml");
+  assert.equal(loaded.space.size, 1);
+  const object = loaded.space.getObject("door");
+  assert.ok(object);
+  assert.deepEqual(
+    object.definition.rig.roots[0]?.assembly.placementsView[0]?.grid.size,
+    { x: 1, y: 2, z: 1 },
+  );
 });
 
 test("reports HTTP errors when a scene or asset cannot be loaded", async () => {
