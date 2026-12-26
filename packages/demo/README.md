@@ -129,7 +129,11 @@ straight line of blocks outward from the selected face; releasing the button
 stops immediately. The selected face normal determines the build direction,
 and placement stops at an already occupied cell. Dragging still belongs to the
 shared camera controls, so a short tap selects while a drag orbits/pans the
-view. The same pointer interaction works with a mouse.
+view. The same pointer interaction works with a mouse. Toggle Erase mode to
+swipe the beam across the world; it removes only editor-placed blocks and
+leaves the starter world geometry intact. Pointer movement is sampled along
+the swipe so fast strokes are less likely to skip narrow blocks. Camera orbit
+is suspended during an erase stroke and resumes when the pointer is released.
 
 Added voxel placements are stored in a separate game-owned world-edit document
 at `GET/POST /api/games/{game-id}/world-edits`. This is distinct from save data:
