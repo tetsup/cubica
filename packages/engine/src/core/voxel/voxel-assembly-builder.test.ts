@@ -77,3 +77,32 @@ describe("VoxelAssembly.build", () => {
     expect(assembly.build().indices).toHaveLength(72);
   });
 });
+
+it("keeps grid-local material palettes distinct when merging placements", () => {
+  const red = new VoxelGrid({ x: 1, y: 1, z: 1 }, undefined, [
+    { id: 1, name: "red", render: { mode: "opaque", color: "#ff0000" } },
+  ]);
+  red.fill(1);
+  const blue = new VoxelGrid({ x: 1, y: 1, z: 1 }, undefined, [
+    { id: 1, name: "blue", render: { mode: "opaque", color: "#0000ff" } },
+  ]);
+  blue.fill(1);
+  const assembly = new VoxelAssembly();
+  assembly.add(new VoxelGridPlacement(red));
+  assembly.add(
+    new VoxelGridPlacement(blue, {
+      position: { x: 2, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+      scale: { x: 1, y: 1, z: 1 },
+    }),
+  );
+
+  const mesh = assembly.build();
+  expect(mesh.materials.size).toBe(2);
+  expect(new Set(mesh.materialIds).size).toBe(2);
+  expect(
+    [...mesh.materials.values()]
+      .map((material) => material.render.color)
+      .sort(),
+  ).toEqual(["#0000ff", "#ff0000"]);
+});

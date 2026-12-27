@@ -550,3 +550,103 @@ player:
     /Default view must be permitted/,
   );
 });
+
+test("loads inline Object definitions with grid-local transparent and emissive materials", async () => {
+  const scene = `version: 1\nname: Object test\ncamera: { position: [1, 1, 1], target: [0, 0, 0], fov: 50, near: 0.1, far: 100 }\nspace:\n  objects:\n    - id: crystal\n      asset: /assets/crystal.yaml\n`;
+  const object = `version: 1
+kind: object-definition
+id: crystal
+name: Crystal
+assembly:
+  parts:
+    body:
+      origin: [0, 0, 0]
+      grid:
+        size: [1, 1, 2]
+        materials:
+          - id: 1
+            name: glow
+            render:
+              mode: opaque
+              color: "#8040ff"
+              emission: { color: "#8040ff", intensity: 2 }
+          - id: 2
+            name: glass
+            render:
+              mode: transparent
+              color: "#80ffff"
+              opacity: 0.4
+        boxes:
+          - from: [0, 0, 0]
+            to: [1, 1, 1]
+            material: 1
+          - from: [0, 0, 1]
+            to: [1, 1, 2]
+            material: 2
+`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(scene);
+    if (url.endsWith("crystal.yaml")) return response(object);
+    return response("missing", 404);
+  });
+  const loaded = await loader.load("https://example.test/scene.yaml");
+  const instance = loaded.space.getObject("crystal");
+  assert.ok(instance);
+  const mesh = instance.definition.rig.roots[0]!.assembly.build();
+  assert.equal(mesh.materials.size, 2);
+  assert.equal(mesh.materials.get(1)?.render.emission?.intensity, 2);
+  assert.equal(mesh.materials.get(2)?.render.mode, "transparent");
+  assert.equal(mesh.materialIds.includes(1), true);
+  assert.equal(mesh.materialIds.includes(2), true);
+});
+
+test("keeps grid-local material palettes independent across named Object parts", async () => {
+  const object = `version: 1
+kind: object-definition
+id: two-crystals
+name: Two crystals
+assembly:
+  parts:
+    first:
+      origin: [0, 0, 0]
+      grid:
+        size: [1, 1, 1]
+        materials:
+          - id: 1
+            name: red
+            render: { mode: opaque, color: "#ff0000" }
+        boxes:
+          - from: [0, 0, 0]
+            to: [1, 1, 1]
+            material: 1
+    second:
+      origin: [1, 0, 0]
+      grid:
+        size: [1, 1, 1]
+        materials:
+          - id: 1
+            name: blue
+            render: { mode: opaque, color: "#0000ff" }
+        boxes:
+          - from: [0, 0, 0]
+            to: [1, 1, 1]
+            material: 1
+`;
+  const scene = `version: 1\nname: Assembly test\ncamera: { position: [1, 1, 1], target: [0, 0, 0], fov: 50, near: 0.1, far: 100 }\nspace:\n  objects:\n    - id: combined\n      asset: /assets/combined.yaml\n`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(scene);
+    if (url.endsWith("combined.yaml")) return response(object);
+    return response("missing", 404);
+  });
+  const loaded = await loader.load("https://example.test/scene.yaml");
+  const instance = loaded.space.getObject("combined");
+  assert.ok(instance);
+  assert.equal(instance.definition.rig.size, 2);
+  const definitions = instance.definition.rig.roots.map(
+    (part) => part.assembly.build().materials.values().next().value,
+  );
+  assert.deepEqual(
+    definitions.map((definition) => definition?.render.color).sort(),
+    ["#0000ff", "#ff0000"],
+  );
+});

@@ -18,6 +18,8 @@ import { VoxelAssembly } from "../voxel/voxel-assembly.ts";
 import { VoxelGrid } from "../voxel/voxel-grid.ts";
 import { VoxelGridPlacement } from "../voxel/voxel-grid-placement.ts";
 import type { BehaviorDocument } from "../behavior-runtime.ts";
+import type { ObjectDefinitionDocument } from "../object/object-definition-document.ts";
+import type { VoxelGridDocument } from "../voxel/voxel-grid-document.ts";
 
 /** Camera coordinates use the engine world convention: right-handed, Z-up. */
 export type SceneCamera = {
@@ -111,10 +113,15 @@ type AssemblyAsset = {
   }>;
 };
 
+type ObjectAsset = ObjectDefinitionDocument;
+type LoadedAsset =
+  | { readonly kind: "assembly"; readonly assembly: VoxelAssembly }
+  | { readonly kind: "object"; readonly definition: ObjectDefinition };
+
 type SerializedTransform = {
-  position?: [number, number, number];
-  rotation?: [number, number, number, number];
-  scale?: [number, number, number];
+  position?: readonly [number, number, number];
+  rotation?: readonly [number, number, number, number];
+  scale?: readonly [number, number, number];
 };
 
 type ChunkDocument = {
@@ -302,7 +309,9 @@ function cloneVoxelAssembly(source: VoxelAssembly): VoxelAssembly {
   for (const placement of source.placementsView) {
     clone.add(
       new VoxelGridPlacement(
-        new VoxelGrid(placement.grid.size, placement.grid.copyData()),
+        new VoxelGrid(placement.grid.size, placement.grid.copyData(), [
+          ...placement.grid.materialsView.values(),
+        ]),
         placement.transform,
       ),
     );
@@ -312,7 +321,7 @@ function cloneVoxelAssembly(source: VoxelAssembly): VoxelAssembly {
 
 export class SceneLoader {
   private readonly fetchText: FetchText;
-  private readonly assetPromises = new Map<string, Promise<VoxelAssembly>>();
+  private readonly assetPromises = new Map<string, Promise<LoadedAsset>>();
 
   constructor(fetchText: FetchText = (url) => fetch(url)) {
     this.fetchText = fetchText;
@@ -563,9 +572,11 @@ export class SceneLoader {
           );
         const asset = node.asset
           ? cloneVoxelAssembly(
-              await this.loadAsset(
-                new URL(node.asset, url).toString(),
-                new Set(),
+              this.toVoxelAssembly(
+                await this.loadAsset(
+                  new URL(node.asset, url).toString(),
+                  new Set(),
+                ),
               ),
             )
           : undefined;
@@ -644,23 +655,79 @@ export class SceneLoader {
     return chunk;
   }
 
+  private toVoxelAssembly(source: LoadedAsset): VoxelAssembly {
+    if (source.kind === "assembly") return source.assembly;
+    const assembly = new VoxelAssembly();
+    const appendParts = (
+      parts: Part[],
+      parentTransform = identityTransform(),
+    ) => {
+      for (const part of parts) {
+        for (const placement of part.assembly.placementsView) {
+          assembly.add(
+            new VoxelGridPlacement(
+              placement.grid,
+              composeTransform(
+                parentTransform,
+                composeTransform(part.transform, placement.transform),
+              ),
+            ),
+          );
+        }
+        appendParts(
+          source.definition.rig.getChildren(part.id),
+          composeTransform(parentTransform, part.transform),
+        );
+      }
+    };
+    appendParts(source.definition.rig.roots);
+    return assembly;
+  }
+
   private instantiateObjects(
     id: string,
     assetUrl: string,
-    source: VoxelAssembly,
+    source: LoadedAsset,
     transform: Transform,
   ): ObjectInstance[] {
-    return source.placementsView.map((placement, index) => {
+    if (source.kind === "object") {
+      const rig = new Rig();
+      const cloneParts = (parts: Part[], parentId: string | null = null) => {
+        for (const part of parts) {
+          rig.addPart(
+            new Part(
+              part.id,
+              cloneVoxelAssembly(part.assembly),
+              part.transform,
+            ),
+            parentId,
+          );
+          cloneParts(source.definition.rig.getChildren(part.id), part.id);
+        }
+      };
+      cloneParts(source.definition.rig.roots);
+      return [
+        new ObjectInstance(
+          id,
+          new ObjectDefinition(source.definition.id || assetUrl, rig),
+          transform,
+        ),
+      ];
+    }
+
+    return source.assembly.placementsView.map((placement, index) => {
       const assembly = new VoxelAssembly();
       assembly.add(
         new VoxelGridPlacement(
-          new VoxelGrid(placement.grid.size, placement.grid.copyData()),
+          new VoxelGrid(placement.grid.size, placement.grid.copyData(), [
+            ...placement.grid.materialsView.values(),
+          ]),
         ),
       );
       const rig = new Rig();
       rig.addPart(new Part("root", assembly));
       return new ObjectInstance(
-        source.placementsView.length === 1 ? id : `${id}#${index}`,
+        source.assembly.placementsView.length === 1 ? id : `${id}#${index}`,
         new ObjectDefinition(assetUrl, rig),
         composeTransform(transform, placement.transform),
       );
@@ -670,7 +737,7 @@ export class SceneLoader {
   private async loadAsset(
     url: string,
     ancestors: Set<string>,
-  ): Promise<VoxelAssembly> {
+  ): Promise<LoadedAsset> {
     if (ancestors.has(url))
       throw new Error(`Circular voxel asset reference: ${url}`);
     const cached = this.assetPromises.get(url);
@@ -678,39 +745,64 @@ export class SceneLoader {
 
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(url);
-    const promise = this.fetchYaml<GridAsset | AssemblyAsset>(url).then(
-      async (asset) => {
-        if (asset.version !== 1)
-          throw new Error(`Unsupported voxel asset version: ${asset.version}`);
-        if (asset.kind === "voxel-grid") return this.loadGrid(asset);
-        if (asset.kind === "voxel-assembly") {
-          const assembly = new VoxelAssembly();
-          const childAssemblies = await Promise.all(
-            asset.placements.map(async (placement) => {
-              if (!placement.asset)
-                throw new TypeError("Assembly placements require an asset URL");
-              const childUrl = new URL(placement.asset, url).toString();
-              return {
-                child: await this.loadAsset(childUrl, nextAncestors),
-                transform: toTransform(placement.transform),
-              };
-            }),
-          );
-          for (const { child, transform } of childAssemblies) {
-            for (const childPlacement of child.placementsView) {
-              assembly.add(
-                new VoxelGridPlacement(
-                  childPlacement.grid,
-                  composeTransform(transform, childPlacement.transform),
+    const promise = this.fetchYaml<GridAsset | AssemblyAsset | ObjectAsset>(
+      url,
+    ).then(async (asset) => {
+      if (asset.version !== 1)
+        throw new Error(`Unsupported voxel asset version: ${asset.version}`);
+      if (asset.kind === "voxel-grid") {
+        return { kind: "assembly", assembly: this.loadGrid(asset) } as const;
+      }
+      if (asset.kind === "object-definition") {
+        return {
+          kind: "object",
+          definition: this.loadObjectDefinition(asset),
+        } as const;
+      }
+      if (asset.kind === "voxel-assembly") {
+        const assembly = new VoxelAssembly();
+        const children = await Promise.all(
+          asset.placements.map(async (placement) => {
+            if (!placement.asset)
+              throw new TypeError("Assembly placements require an asset URL");
+            const childUrl = new URL(placement.asset, url).toString();
+            return {
+              child: await this.loadAsset(childUrl, nextAncestors),
+              transform: toTransform(placement.transform),
+            };
+          }),
+        );
+        for (const { child, transform } of children) {
+          const parts =
+            child.kind === "assembly"
+              ? child.assembly.placementsView.map((placement) => ({
+                  assembly: child.assembly,
+                  placement,
+                  partTransform: identityTransform(),
+                }))
+              : child.definition.rig.roots.flatMap((part) =>
+                  part.assembly.placementsView.map((placement) => ({
+                    assembly: part.assembly,
+                    placement,
+                    partTransform: part.transform,
+                  })),
+                );
+          for (const { placement, partTransform } of parts) {
+            assembly.add(
+              new VoxelGridPlacement(
+                placement.grid,
+                composeTransform(
+                  transform,
+                  composeTransform(partTransform, placement.transform),
                 ),
-              );
-            }
+              ),
+            );
           }
-          return assembly;
         }
-        throw new TypeError("Unknown voxel asset kind");
-      },
-    );
+        return { kind: "assembly", assembly } as const;
+      }
+      throw new TypeError("Unknown voxel asset kind");
+    });
     this.assetPromises.set(url, promise);
     try {
       return await promise;
@@ -720,21 +812,79 @@ export class SceneLoader {
     }
   }
 
+  private loadObjectDefinition(asset: ObjectAsset): ObjectDefinition {
+    if (!asset.id || !asset.name || !asset.assembly?.parts) {
+      throw new TypeError(
+        "Object definitions require id, name, and Assembly parts",
+      );
+    }
+    const rig = new Rig();
+    for (const [name, part] of Object.entries(asset.assembly.parts)) {
+      if (!name || !part.grid) {
+        throw new TypeError("Object Assembly parts require a name and grid");
+      }
+      assertTuple(part.origin, 3, `Object part ${name} origin`);
+      const grid = this.loadGridDocument(part.grid, true);
+      const localTransform = toTransform(part.transform);
+      const assembly = new VoxelAssembly();
+      assembly.add(new VoxelGridPlacement(grid));
+      rig.addPart(
+        new Part(name, assembly, {
+          ...localTransform,
+          position: {
+            x: localTransform.position.x + part.origin[0]!,
+            y: localTransform.position.y + part.origin[1]!,
+            z: localTransform.position.z + part.origin[2]!,
+          },
+        }),
+      );
+    }
+    if (rig.size === 0) {
+      throw new TypeError(
+        "Object definitions must contain at least one Assembly part",
+      );
+    }
+    return new ObjectDefinition(asset.id, rig);
+  }
+
   private loadGrid(asset: GridAsset): VoxelAssembly {
-    assertTuple(asset.size, 3, "Grid size");
-    const grid = new VoxelGrid({
-      x: asset.size[0]!,
-      y: asset.size[1]!,
-      z: asset.size[2]!,
+    const grid = this.loadGridDocument({
+      size: asset.size,
+      materials: [],
+      boxes: asset.boxes,
     });
-    if (!Array.isArray(asset.boxes))
-      throw new TypeError("Voxel grid boxes must be an array");
-    for (const box of asset.boxes) {
+    const assembly = new VoxelAssembly();
+    assembly.add(new VoxelGridPlacement(grid));
+    return assembly;
+  }
+
+  private loadGridDocument(
+    document: VoxelGridDocument,
+    requireMaterialDefinitions = false,
+  ): VoxelGrid {
+    assertTuple(document.size, 3, "Grid size");
+    if (!Array.isArray(document.materials) || !Array.isArray(document.boxes)) {
+      throw new TypeError("Voxel grid materials and boxes must be arrays");
+    }
+    const grid = new VoxelGrid(
+      {
+        x: document.size[0]!,
+        y: document.size[1]!,
+        z: document.size[2]!,
+      },
+      undefined,
+      document.materials,
+    );
+    for (const box of document.boxes) {
       assertTuple(box.from, 3, "Box from");
       assertTuple(box.to, 3, "Box to");
       const from = box.from;
       const to = box.to;
-      const dimensions = [asset.size[0]!, asset.size[1]!, asset.size[2]!];
+      const dimensions = [
+        document.size[0]!,
+        document.size[1]!,
+        document.size[2]!,
+      ];
       for (let axis = 0; axis < 3; axis += 1) {
         if (
           !Number.isInteger(from[axis]) ||
@@ -755,6 +905,15 @@ export class SceneLoader {
           "Voxel material must be an unsigned 16-bit integer",
         );
       }
+      if (
+        requireMaterialDefinitions &&
+        box.material !== 0 &&
+        !grid.materialsView.has(box.material)
+      ) {
+        throw new TypeError(
+          `Voxel grid references undefined material ${box.material}`,
+        );
+      }
       for (let z = box.from[2]!; z < box.to[2]!; z += 1) {
         for (let y = box.from[1]!; y < box.to[1]!; y += 1) {
           for (let x = box.from[0]!; x < box.to[0]!; x += 1)
@@ -762,9 +921,7 @@ export class SceneLoader {
         }
       }
     }
-    const assembly = new VoxelAssembly();
-    assembly.add(new VoxelGridPlacement(grid));
-    return assembly;
+    return grid;
   }
 
   private async fetchYaml<T>(url: string): Promise<T> {

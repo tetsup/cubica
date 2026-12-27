@@ -6,9 +6,12 @@ import {
   Uint32BufferAttribute,
   type Material,
 } from "three";
-import type { VoxelMesh } from "@cubica/engine";
+import type { VoxelMaterialDefinition, VoxelMesh } from "@cubica/engine";
 
-export type VoxelMaterialFactory = (materialId: number) => Material;
+export type VoxelMaterialFactory = (
+  materialId: number,
+  definition?: VoxelMaterialDefinition,
+) => Material;
 
 export function createThreeMesh(
   voxelMesh: VoxelMesh,
@@ -27,7 +30,9 @@ export function createThreeMesh(
 
   const materialIds = [...new Set(voxelMesh.materialIds)];
   const materialIndexes = new Map(materialIds.map((id, index) => [id, index]));
-  const materials = materialIds.map(materialForId);
+  const materials = materialIds.map((id) =>
+    materialForId(id, voxelMesh.materials.get(id)),
+  );
   let groupStart = 0;
   let previousMaterial = voxelMesh.materialIds[0];
   for (let quad = 0; quad < voxelMesh.materialIds.length / 4; quad += 1) {

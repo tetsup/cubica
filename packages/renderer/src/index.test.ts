@@ -39,3 +39,32 @@ describe("createThreeMesh", () => {
     else mesh.material.dispose();
   });
 });
+
+it("passes grid-local material definitions to the renderer factory", () => {
+  const grid = new VoxelGrid({ x: 1, y: 1, z: 1 }, undefined, [
+    {
+      id: 7,
+      name: "emissive",
+      render: {
+        mode: "opaque",
+        color: "#8040ff",
+        emission: { color: "#8040ff", intensity: 2 },
+      },
+    },
+  ]);
+  grid.set(0, 0, 0, 7);
+  let receivedDefinition: unknown;
+  const mesh = createThreeMesh(grid.build(), (_id, definition) => {
+    receivedDefinition = definition;
+    return new MeshStandardMaterial();
+  });
+
+  expect(receivedDefinition).toMatchObject({
+    id: 7,
+    render: { emission: { intensity: 2 } },
+  });
+  mesh.geometry.dispose();
+  if (Array.isArray(mesh.material))
+    mesh.material.forEach((material) => material.dispose());
+  else mesh.material.dispose();
+});
