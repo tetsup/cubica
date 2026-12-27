@@ -10,6 +10,9 @@ export interface GridSize {
 export type Voxel = number;
 export type MaterialId = Voxel;
 
+/** Material ID zero is reserved for an empty voxel. */
+export const EMPTY_MATERIAL_ID: MaterialId = 0;
+
 export class VoxelGrid {
   readonly size: GridSize;
   private readonly voxels: Uint16Array;
@@ -38,7 +41,7 @@ export class VoxelGrid {
   }
 
   get(x: number, y: number, z: number): MaterialId {
-    return this.voxels[this.indexOf(x, y, z)] ?? 0;
+    return this.voxels[this.indexOf(x, y, z)] ?? EMPTY_MATERIAL_ID;
   }
 
   set(x: number, y: number, z: number, materialId: MaterialId): void {

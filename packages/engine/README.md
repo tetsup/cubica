@@ -59,3 +59,104 @@ Scripts calculate movement using ordinary expressions and publish it through
 type, screen, and normalized position. A script can read a named device's
 properties and change its visibility without knowing its UI implementation.
 The player example is stored in `packages/demo/src/mocks/behaviors/player.yaml`.
+
+## Object and Part data definitions
+
+The exported `*Document` types describe the YAML data model for the next
+Object authoring workflow. They are data contracts; the current scene loader
+still reads the existing version-1 grid, assembly, character, and behavior
+formats.
+
+- `PartDefinitionDocument` is a standalone `kind: object-part` document. It
+  owns its complete `VoxelGridDocument`, including its grid-local material
+  palette. It never refers to another Part asset.
+- `AssemblyDefinition` stores named `parts` and `joints` as mappings. Each
+  Assembly part embeds its complete grid data. Importing a saved Part into an
+  Assembly therefore means copying its data, not keeping a live reference.
+- `VoxelMaterialDefinition` describes opaque or transparent rendering and may
+  add self-emission. Emission affects the voxel's own appearance; it does not
+  imply light propagation. A light that illuminates nearby geometry is a
+  separate Object component.
+- `ObjectDefinitionDocument` combines optional collision, Assembly, properties,
+  per-instance state declarations, components, methods, events, scripts, and
+  named motions. Part and Joint mapping keys are the identifiers used by
+  scripts and motion tracks.
+- `ObjectInstanceDocument` distinguishes initial grid placement from free
+  world placement. Both become ordinary world transforms at runtime; this
+  placement mode does not prohibit later scripted movement.
+- `SpaceDefinitionDocument` and `SpaceSaveDataDocument` separate authored
+  placements from per-instance runtime state. `GameDefinitionDocument` and
+  `GameSaveDataDocument` provide the top-level game and save manifests.
+
+The new document types are exported from the engine package root. They do not
+change the legacy runtime classes or YAML loading behavior yet.
+
+A standalone Part stores its own grid and palette:
+
+```yaml
+version: 1
+kind: object-part
+id: neon-panel
+name: Neon panel
+origin: [0, 0, 0]
+grid:
+  size: [1, 1, 2]
+  materials:
+    - id: 1
+      name: cyan-glow
+      render:
+        mode: transparent
+        color: "#80dfff"
+        opacity: 0.35
+        emission:
+          color: "#40cfff"
+          intensity: 2.0
+  boxes:
+    - from: [0, 0, 0]
+      to: [1, 1, 2]
+      material: 1
+```
+
+An Object embeds its Assembly parts directly. The mapping keys (`panel` and
+`hinge` below) are the identifiers used by Script and Motion definitions:
+
+```yaml
+version: 1
+kind: object-definition
+id: neon-door
+name: Neon door
+assembly:
+  parts:
+    frame:
+      origin: [0, 0, 0]
+      grid: { size: [1, 1, 2], materials: [], boxes: [] }
+    panel:
+      origin: [0, 0, 0]
+      grid: { size: [1, 1, 2], materials: [], boxes: [] }
+  joints:
+    hinge:
+      type: revolute
+      parent: frame
+      child: panel
+      anchor: [0, 0, 0]
+      axis: [0, 0, 1]
+      limits: [0, 90]
+states:
+  opened:
+    type: boolean
+    initial: false
+methods:
+  check: {}
+scripts:
+  methods:
+    check:
+      - setState:
+          name: opened
+          value: { not: { state: opened } }
+      - if:
+          condition: { state: opened }
+          then:
+            - setJoint: { joint: hinge, value: 90 }
+          else:
+            - setJoint: { joint: hinge, value: 0 }
+```
