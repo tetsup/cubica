@@ -61,6 +61,20 @@ const colors: Record<number, number> = {
   14: 0xf4eee4,
 };
 
+function findPaletteBlock(
+  entries: readonly PaletteEntry[],
+  materialId: number,
+): Extract<PaletteEntry, { type: "block" }> | undefined {
+  for (const entry of entries) {
+    if (entry.type === "block" && entry.materialId === materialId) return entry;
+    if (entry.type === "category") {
+      const found = findPaletteBlock(entry.children, materialId);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
 function materialForId(
   id: number,
   definition?: VoxelMaterialDefinition,
@@ -293,7 +307,24 @@ async function main(): Promise<void> {
   const hudView = document.querySelector<HTMLElement>("#hud-view");
   const editorHud = document.querySelector<HTMLElement>("#editor-hud");
   const editorDock = document.querySelector<HTMLElement>("#editor-dock");
-  const editorPalette = document.querySelector<HTMLElement>("#editor-palette");
+  const editorPaletteDialog = document.querySelector<HTMLElement>(
+    "#editor-palette-dialog",
+  );
+  const editorPaletteTree = document.querySelector<HTMLElement>(
+    "#editor-palette-tree",
+  );
+  const editorPaletteGrid = document.querySelector<HTMLElement>(
+    "#editor-palette-grid",
+  );
+  const currentBlockButton = document.querySelector<HTMLButtonElement>(
+    "#editor-current-block",
+  );
+  const currentBlockSwatch = document.querySelector<HTMLElement>(
+    "#editor-current-block-swatch",
+  );
+  const currentBlockName = document.querySelector<HTMLElement>(
+    "#editor-current-block-name",
+  );
   const placeBlockButton =
     document.querySelector<HTMLButtonElement>("#place-block");
   const saveWorldButton =
@@ -543,76 +574,153 @@ async function main(): Promise<void> {
   };
   const setSelectedMaterial = (materialId: number) => {
     selectedMaterialId = materialId;
-    if (hudBlock)
-      hudBlock.textContent = paletteLabels[materialId] ?? `Block ${materialId}`;
-    editorPalette
+    const name = paletteLabels[materialId] ?? `Block ${materialId}`;
+    if (hudBlock) hudBlock.textContent = name;
+    const selected = findPaletteBlock(
+      editorPaletteDocument.entries,
+      materialId,
+    );
+    if (currentBlockName) currentBlockName.textContent = name;
+    if (currentBlockSwatch && selected)
+      currentBlockSwatch.style.setProperty("--swatch", selected.color);
+    editorPaletteGrid
       ?.querySelectorAll<HTMLButtonElement>("[data-material-id]")
       .forEach((button) => {
-        button.classList.toggle(
-          "selected",
-          Number(button.dataset.materialId) === materialId,
-        );
-        button.setAttribute(
-          "aria-pressed",
-          String(Number(button.dataset.materialId) === materialId),
-        );
+        const active = Number(button.dataset.materialId) === materialId;
+        button.classList.toggle("selected", active);
+        button.setAttribute("aria-pressed", String(active));
       });
   };
-  const paletteBackButton = document.querySelector<HTMLButtonElement>(
-    "#editor-palette-back",
+  const initialPaletteCategory = editorPaletteDocument.entries.find(
+    (entry): entry is Extract<PaletteEntry, { type: "category" }> =>
+      entry.type === "category",
   );
-  const palettePath = document.querySelector<HTMLElement>(
-    "#editor-palette-path",
-  );
-  const paletteStack: { name: string; entries: readonly PaletteEntry[] }[] = [
-    {
-      name: editorPaletteDocument.name,
-      entries: editorPaletteDocument.entries,
-    },
-  ];
-  const renderPalette = () => {
-    if (!editorPalette) return;
-    const current = paletteStack[paletteStack.length - 1]!;
-    editorPalette.replaceChildren();
-    if (palettePath) {
-      palettePath.textContent = paletteStack
-        .map((item) => item.name)
-        .join(" / ");
-    }
-    if (paletteBackButton) paletteBackButton.hidden = paletteStack.length <= 1;
-    for (const entry of current.entries) {
+  let activePaletteCategory: readonly PaletteEntry[] =
+    initialPaletteCategory?.children ?? editorPaletteDocument.entries;
+  let activePalettePath: { id: string; name: string }[] = initialPaletteCategory
+    ? [{ id: initialPaletteCategory.id, name: initialPaletteCategory.name }]
+    : [];
+  const renderPaletteGrid = () => {
+    if (!editorPaletteGrid) return;
+    editorPaletteGrid.replaceChildren();
+    for (const entry of activePaletteCategory) {
+      if (entry.type !== "block") continue;
       const button = document.createElement("button");
       button.type = "button";
-      if (entry.type === "category") {
-        button.className = "editor-palette-category";
-        button.textContent = `${entry.name}  ›`;
-        button.addEventListener("click", () => {
-          paletteStack.push({ name: entry.name, entries: entry.children });
-          renderPalette();
-        });
-      } else {
-        button.className = "editor-palette-item";
-        button.dataset.materialId = String(entry.materialId);
-        button.style.setProperty("--swatch", entry.color);
-        button.setAttribute("aria-label", entry.name);
-        button.title = entry.name;
-        const swatch = document.createElement("i");
-        const label = document.createElement("span");
-        label.textContent = entry.name;
-        button.append(swatch, label);
-        button.addEventListener("click", () =>
-          setSelectedMaterial(entry.materialId),
-        );
-      }
-      editorPalette.append(button);
+      button.className = "palette-icon-item";
+      button.dataset.materialId = String(entry.materialId);
+      button.dataset.name = entry.name;
+      button.style.setProperty("--swatch", entry.color);
+      button.setAttribute("aria-label", entry.name);
+      button.setAttribute(
+        "aria-pressed",
+        String(entry.materialId === selectedMaterialId),
+      );
+      const icon = document.createElement("i");
+      icon.setAttribute("aria-hidden", "true");
+      button.append(icon);
+      let tooltipVisible = false;
+      let lastPointerType = "mouse";
+      button.addEventListener("pointerdown", (event) => {
+        lastPointerType = event.pointerType;
+      });
+      button.addEventListener("pointerenter", (event) => {
+        if (event.pointerType === "mouse") button.classList.add("show-tooltip");
+      });
+      button.addEventListener("pointerleave", () =>
+        button.classList.remove("show-tooltip"),
+      );
+      button.addEventListener("click", (event) => {
+        if (
+          event.detail === 0 ||
+          lastPointerType === "mouse" ||
+          lastPointerType === "pen"
+        ) {
+          setSelectedMaterial(entry.materialId);
+          closePaletteDialog();
+          return;
+        }
+        if (!tooltipVisible) {
+          tooltipVisible = true;
+          button.classList.add("show-tooltip");
+          return;
+        }
+        setSelectedMaterial(entry.materialId);
+        closePaletteDialog();
+      });
+      editorPaletteGrid.append(button);
     }
     setSelectedMaterial(selectedMaterialId);
   };
-  paletteBackButton?.addEventListener("click", () => {
-    if (paletteStack.length > 1) paletteStack.pop();
-    renderPalette();
+  const renderPaletteTree = () => {
+    if (!editorPaletteTree) return;
+    editorPaletteTree.replaceChildren();
+    const appendCategories = (
+      entries: readonly PaletteEntry[],
+      parent: HTMLElement,
+      path: { id: string; name: string }[],
+    ) => {
+      for (const entry of entries) {
+        if (entry.type !== "category") continue;
+        const row = document.createElement("div");
+        row.className = "palette-tree-node";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = entry.name;
+        const nextPath = [...path, { id: entry.id, name: entry.name }];
+        const active = activePalettePath.at(-1)?.id === entry.id;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-current", active ? "page" : "false");
+        button.addEventListener("click", () => {
+          activePaletteCategory = entry.children;
+          activePalettePath = nextPath;
+          renderPaletteTree();
+          renderPaletteGrid();
+        });
+        row.append(button);
+        const children = document.createElement("div");
+        children.className = "palette-tree-children";
+        appendCategories(entry.children, children, nextPath);
+        if (children.childElementCount) row.append(children);
+        parent.append(row);
+      }
+    };
+    appendCategories(editorPaletteDocument.entries, editorPaletteTree, []);
+  };
+  function closePaletteDialog() {
+    if (!editorPaletteDialog) return;
+    editorPaletteDialog.hidden = true;
+    currentBlockButton?.focus();
+  }
+  const openPaletteDialog = () => {
+    if (!editorPaletteDialog) return;
+    editorPaletteDialog.hidden = false;
+    activePaletteCategory =
+      initialPaletteCategory?.children ?? editorPaletteDocument.entries;
+    activePalettePath = initialPaletteCategory
+      ? [{ id: initialPaletteCategory.id, name: initialPaletteCategory.name }]
+      : [];
+    renderPaletteTree();
+    renderPaletteGrid();
+    document.querySelector<HTMLButtonElement>("#editor-palette-close")?.focus();
+  };
+  currentBlockButton?.addEventListener("click", openPaletteDialog);
+  document
+    .querySelector("#editor-palette-close")
+    ?.addEventListener("click", closePaletteDialog);
+  document
+    .querySelector(".palette-dialog-backdrop")
+    ?.addEventListener("click", closePaletteDialog);
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape" &&
+      editorPaletteDialog &&
+      !editorPaletteDialog.hidden
+    )
+      closePaletteDialog();
   });
-  renderPalette();
+  renderPaletteTree();
+  renderPaletteGrid();
   const refreshPlacementTarget = () => {
     if (!selectedCell || !selectedNormal) return;
     targetPreview.position.set(
