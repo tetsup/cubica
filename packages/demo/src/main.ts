@@ -11,6 +11,7 @@ import {
   type VoxelMaterialDefinition,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
+import { parseEditorPalette, type PaletteEntry } from "./editor-palette.ts";
 import { combineMovementInput } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
 import {
@@ -60,19 +61,6 @@ const colors: Record<number, number> = {
   14: 0xf4eee4,
 };
 
-const paletteLabels: Record<number, string> = {
-  1: "Grass",
-  2: "Dirt",
-  3: "Stone",
-  4: "Dark timber",
-  5: "Oak planks",
-  6: "Brick",
-  7: "Slate roof",
-  8: "Glass",
-  9: "Leaves",
-  10: "Sand",
-};
-
 function materialForId(
   id: number,
   definition?: VoxelMaterialDefinition,
@@ -114,6 +102,23 @@ async function main(): Promise<void> {
     serviceWorker: { url: `${import.meta.env.BASE_URL}mockServiceWorker.js` },
     onUnhandledFrame: "bypass",
   });
+  const paletteUrl = new URL(
+    `${import.meta.env.BASE_URL}api/palettes/default`,
+    window.location.origin,
+  ).toString();
+  const paletteResponse = await fetch(paletteUrl);
+  if (!paletteResponse.ok) throw new Error("Unable to load editor palette");
+  const editorPaletteDocument = parseEditorPalette(
+    await paletteResponse.text(),
+  );
+  const paletteLabels: Record<number, string> = {};
+  const collectPaletteLabels = (entries: readonly PaletteEntry[]) => {
+    for (const entry of entries) {
+      if (entry.type === "category") collectPaletteLabels(entry.children);
+      else paletteLabels[entry.materialId] = entry.name;
+    }
+  };
+  collectPaletteLabels(editorPaletteDocument.entries);
   status.textContent = "Loading scene assets…";
 
   const gameUrl = new URL(
@@ -553,28 +558,61 @@ async function main(): Promise<void> {
         );
       });
   };
-  if (editorPalette) {
-    for (const [id, color] of Object.entries(colors)) {
-      const materialId = Number(id);
+  const paletteBackButton = document.querySelector<HTMLButtonElement>(
+    "#editor-palette-back",
+  );
+  const palettePath = document.querySelector<HTMLElement>(
+    "#editor-palette-path",
+  );
+  const paletteStack: { name: string; entries: readonly PaletteEntry[] }[] = [
+    {
+      name: editorPaletteDocument.name,
+      entries: editorPaletteDocument.entries,
+    },
+  ];
+  const renderPalette = () => {
+    if (!editorPalette) return;
+    const current = paletteStack[paletteStack.length - 1]!;
+    editorPalette.replaceChildren();
+    if (palettePath) {
+      palettePath.textContent = paletteStack
+        .map((item) => item.name)
+        .join(" / ");
+    }
+    if (paletteBackButton) paletteBackButton.hidden = paletteStack.length <= 1;
+    for (const entry of current.entries) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "editor-palette-item";
-      button.dataset.materialId = id;
-      button.style.setProperty(
-        "--swatch",
-        `#${color.toString(16).padStart(6, "0")}`,
-      );
-      button.setAttribute(
-        "aria-label",
-        paletteLabels[materialId] ?? `Block ${id}`,
-      );
-      button.title = paletteLabels[materialId] ?? `Block ${id}`;
-      button.innerHTML = `<i></i>`;
-      button.addEventListener("click", () => setSelectedMaterial(materialId));
+      if (entry.type === "category") {
+        button.className = "editor-palette-category";
+        button.textContent = `${entry.name}  ›`;
+        button.addEventListener("click", () => {
+          paletteStack.push({ name: entry.name, entries: entry.children });
+          renderPalette();
+        });
+      } else {
+        button.className = "editor-palette-item";
+        button.dataset.materialId = String(entry.materialId);
+        button.style.setProperty("--swatch", entry.color);
+        button.setAttribute("aria-label", entry.name);
+        button.title = entry.name;
+        const swatch = document.createElement("i");
+        const label = document.createElement("span");
+        label.textContent = entry.name;
+        button.append(swatch, label);
+        button.addEventListener("click", () =>
+          setSelectedMaterial(entry.materialId),
+        );
+      }
       editorPalette.append(button);
     }
     setSelectedMaterial(selectedMaterialId);
-  }
+  };
+  paletteBackButton?.addEventListener("click", () => {
+    if (paletteStack.length > 1) paletteStack.pop();
+    renderPalette();
+  });
+  renderPalette();
   const refreshPlacementTarget = () => {
     if (!selectedCell || !selectedNormal) return;
     targetPreview.position.set(

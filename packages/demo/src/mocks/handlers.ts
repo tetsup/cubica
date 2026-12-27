@@ -26,6 +26,11 @@ const characters = import.meta.glob<string>("./characters/*.yaml", {
   query: "?raw",
   import: "default",
 });
+const palettes = import.meta.glob<string>("./palettes/*.yaml", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
 const assets = import.meta.glob<string>("./assets/*.yaml", {
   eager: true,
   query: "?raw",
@@ -159,6 +164,10 @@ export const handlers = [
   http.get("*/api/characters/:characterId", ({ params }) => {
     const key = `./characters/${String(params.characterId)}.yaml`;
     return yamlResponse(characters[key], key);
+  }),
+  http.get("*/api/palettes/:paletteId", ({ params }) => {
+    const key = `./palettes/${String(params.paletteId)}.yaml`;
+    return yamlResponse(palettes[key], key);
   }),
   http.get("*/api/assets/:assetId", ({ params }) => {
     const key = `./assets/${String(params.assetId)}.yaml`;

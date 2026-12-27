@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, test } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers } from "./handlers";
 import { SceneLoader } from "@cubica/engine";
+import { parseEditorPalette } from "../editor-palette.ts";
 
 const server = setupServer(...handlers);
 
@@ -21,6 +22,23 @@ test("serves the game manifest as YAML", async () => {
   assert.match(body, /floodFill: true/);
   assert.match(body, /scene: \.\.\/scenes\/meadow-village/);
   assert.match(body, /character: \.\.\/characters\/human/);
+});
+
+test("serves the hierarchical editor palette as YAML", async () => {
+  const response = await fetch("http://cubica.test/api/palettes/default");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /application\/yaml/);
+  const palette = parseEditorPalette(await response.text());
+  assert.equal(palette.id, "default");
+  assert.deepEqual(
+    palette.entries.map((entry) => entry.id),
+    ["terrain", "building", "nature", "decoration"],
+  );
+  const terrain = palette.entries[0];
+  assert.equal(terrain?.type, "category");
+  if (terrain?.type === "category") {
+    assert.equal(terrain.children[0]?.id, "grass");
+  }
 });
 
 test("serves the scene configuration as YAML", async () => {
