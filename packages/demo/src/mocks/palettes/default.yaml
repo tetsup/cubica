@@ -1,0 +1,77 @@
+version: 1
+kind: editor-palette
+id: default
+name: Default palette
+entries:
+  - type: category
+    id: terrain
+    name: Terrain
+    children:
+      - { type: block, id: grass, name: Grass, materialId: 1, color: "#78a957" }
+      - { type: block, id: dirt, name: Dirt, materialId: 2, color: "#80583d" }
+      - { type: block, id: stone, name: Stone, materialId: 3, color: "#858b8d" }
+      - { type: block, id: sand, name: Sand, materialId: 10, color: "#c7b47b" }
+  - type: category
+    id: building
+    name: Building
+    children:
+      - {
+          type: block,
+          id: dark-timber,
+          name: Dark timber,
+          materialId: 4,
+          color: "#65452f",
+        }
+      - {
+          type: block,
+          id: oak-planks,
+          name: Oak planks,
+          materialId: 5,
+          color: "#b88755",
+        }
+      - { type: block, id: brick, name: Brick, materialId: 6, color: "#b9674e" }
+      - {
+          type: block,
+          id: slate-roof,
+          name: Slate roof,
+          materialId: 7,
+          color: "#485d70",
+        }
+      - { type: block, id: glass, name: Glass, materialId: 8, color: "#9ed8dc" }
+  - type: category
+    id: nature
+    name: Nature
+    children:
+      - {
+          type: block,
+          id: leaves,
+          name: Leaves,
+          materialId: 9,
+          color: "#4f874d",
+        }
+  - type: category
+    id: decoration
+    name: Decoration
+    children:
+      - {
+          type: block,
+          id: plaster,
+          name: Plaster,
+          materialId: 11,
+          color: "#d7d1c7",
+        }
+      - { type: block, id: pink, name: Pink, materialId: 12, color: "#e9a6a8" }
+      - {
+          type: block,
+          id: stone-trim,
+          name: Stone trim,
+          materialId: 13,
+          color: "#b9b2a8",
+        }
+      - {
+          type: block,
+          id: ivory,
+          name: Ivory,
+          materialId: 14,
+          color: "#f4eee4",
+        }

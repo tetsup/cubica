@@ -18,7 +18,8 @@
   "dependencies": {
     "@cubica/engine": "workspace:*",
     "@cubica/renderer": "workspace:*",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "yaml": "^2.9.1"
   },
   "msw": {
     "workerDirectory": [

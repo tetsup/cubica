@@ -128,11 +128,20 @@
                 <span id="editor-selection-hint">Tap a surface to aim</span>
               </div>
               <div class="editor-dock-row">
-                <div
-                  id="editor-palette"
-                  class="editor-palette"
-                  aria-label="Block palette"
-                ></div>
+                <div class="editor-palette-browser" aria-label="Block palette">
+                  <div class="editor-palette-navigation">
+                    <button
+                      id="editor-palette-back"
+                      type="button"
+                      hidden
+                      aria-label="Back to parent category"
+                    >
+                      ‹
+                    </button>
+                    <span id="editor-palette-path">Palette</span>
+                  </div>
+                  <div id="editor-palette" class="editor-palette"></div>
+                </div>
                 <button
                   class="tool-button primary editor-action"
                   id="place-block"
