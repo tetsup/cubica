@@ -8,6 +8,7 @@ import {
   SceneLoader,
   WORLD_UP,
   worldDirectionFromAngle,
+  type VoxelMaterialDefinition,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { combineMovementInput } from "./movement-input.ts";
@@ -72,13 +73,22 @@ const paletteLabels: Record<number, string> = {
   10: "Sand",
 };
 
-function materialForId(id: number): THREE.Material {
+function materialForId(
+  id: number,
+  definition?: VoxelMaterialDefinition,
+): THREE.Material {
+  const render = definition?.render;
+  const emission = render?.emission;
   return new THREE.MeshStandardMaterial({
-    color: colors[id] ?? 0xff00ff,
-    roughness: id === 8 ? 0.25 : 0.88,
+    color: render?.color ?? colors[id] ?? 0xff00ff,
+    roughness: render?.mode === "transparent" || id === 8 ? 0.25 : 0.88,
     metalness: 0,
-    transparent: id === 8,
-    opacity: id === 8 ? 0.72 : 1,
+    transparent: render?.mode === "transparent" || id === 8,
+    opacity:
+      render?.mode === "transparent" ? render.opacity : id === 8 ? 0.72 : 1,
+    depthWrite: render?.mode !== "transparent" && id !== 8,
+    emissive: emission?.color ?? 0x000000,
+    emissiveIntensity: emission?.intensity ?? 0,
   });
 }
 

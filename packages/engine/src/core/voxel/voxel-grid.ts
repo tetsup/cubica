@@ -1,5 +1,6 @@
 import { buildVoxelGrid } from "./voxel-grid-builder.ts";
 import type { VoxelMesh } from "./voxel-mesh.ts";
+import type { VoxelMaterialDefinition } from "./voxel-material.ts";
 
 export interface GridSize {
   readonly x: number;
@@ -10,12 +11,20 @@ export interface GridSize {
 export type Voxel = number;
 export type MaterialId = Voxel;
 
+/** Material ID zero is reserved for an empty voxel. */
+export const EMPTY_MATERIAL_ID: MaterialId = 0;
+
 export class VoxelGrid {
   readonly size: GridSize;
   private readonly voxels: Uint16Array;
   private currentRevision = 0;
+  private readonly materials: ReadonlyMap<MaterialId, VoxelMaterialDefinition>;
 
-  constructor(size: GridSize, voxels?: Uint16Array) {
+  constructor(
+    size: GridSize,
+    voxels?: Uint16Array,
+    materials: readonly VoxelMaterialDefinition[] = [],
+  ) {
     this.validateSize(size);
     const volume = size.x * size.y * size.z;
 
@@ -27,6 +36,21 @@ export class VoxelGrid {
 
     this.size = { ...size };
     this.voxels = voxels ? new Uint16Array(voxels) : new Uint16Array(volume);
+    const materialMap = new Map<MaterialId, VoxelMaterialDefinition>();
+    for (const material of materials) {
+      if (
+        !Number.isInteger(material.id) ||
+        material.id <= 0 ||
+        material.id > 0xffff ||
+        materialMap.has(material.id)
+      ) {
+        throw new RangeError(
+          "Grid material IDs must be unique non-zero uint16 values",
+        );
+      }
+      materialMap.set(material.id, structuredClone(material));
+    }
+    this.materials = materialMap;
   }
 
   build(): VoxelMesh {
@@ -37,8 +61,12 @@ export class VoxelGrid {
     return this.currentRevision;
   }
 
+  get materialsView(): ReadonlyMap<MaterialId, VoxelMaterialDefinition> {
+    return new Map(this.materials);
+  }
+
   get(x: number, y: number, z: number): MaterialId {
-    return this.voxels[this.indexOf(x, y, z)] ?? 0;
+    return this.voxels[this.indexOf(x, y, z)] ?? EMPTY_MATERIAL_ID;
   }
 
   set(x: number, y: number, z: number, materialId: MaterialId): void {

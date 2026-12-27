@@ -119,5 +119,11 @@ export function buildVoxelGrid(grid: VoxelGrid): VoxelMesh {
     }
   }
 
-  return createVoxelMesh(positions, normals, materialIds, indices);
+  return createVoxelMesh(
+    positions,
+    normals,
+    materialIds,
+    indices,
+    grid.materialsView,
+  );
 }

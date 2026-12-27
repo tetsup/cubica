@@ -59,3 +59,118 @@ Scripts calculate movement using ordinary expressions and publish it through
 type, screen, and normalized position. A script can read a named device's
 properties and change its visibility without knowing its UI implementation.
 The player example is stored in `packages/demo/src/mocks/behaviors/player.yaml`.
+
+## Object and Part data definitions
+
+The exported `*Document` types describe the YAML data model for Object
+assets. Existing `voxel-grid` and `voxel-assembly` assets remain supported
+unchanged. `SceneLoader` also accepts `kind: object-definition` assets directly
+from scene and chunk placements. Each named Assembly part is loaded into the
+same `ObjectInstance` as a named runtime `Part`; its local transform and
+self-contained voxel grid are preserved.
+
+- `PartDefinitionDocument` is a standalone `kind: object-part` document. It
+  owns its complete `VoxelGridDocument`, including its grid-local material
+  palette. It never refers to another Part asset.
+- `AssemblyDefinition` stores named `parts` and `joints` as mappings. Each
+  Assembly part embeds its complete grid data. Importing a saved Part into an
+  Assembly therefore means copying its data, not keeping a live reference.
+- `VoxelMaterialDefinition` describes opaque or transparent rendering and may
+  add self-emission. Emission affects the voxel's own appearance; it does not
+  imply light propagation. A light that illuminates nearby geometry is a
+  separate Object component.
+- `ObjectDefinitionDocument` combines optional collision, Assembly, properties,
+  per-instance state declarations, components, methods, events, scripts, and
+  named motions. Part and Joint mapping keys are the identifiers used by
+  scripts and motion tracks.
+- `ObjectInstanceDocument` distinguishes initial grid placement from free
+  world placement. Both become ordinary world transforms at runtime; this
+  placement mode does not prohibit later scripted movement.
+- `SpaceDefinitionDocument` and `SpaceSaveDataDocument` separate authored
+  placements from per-instance runtime state. `GameDefinitionDocument` and
+  `GameSaveDataDocument` provide the top-level game and save manifests.
+
+Grid-local material palettes are retained by `VoxelGrid`, carried through
+meshing, and passed to the renderer. When multiple palette-bearing grids are
+merged into one `VoxelAssembly` mesh, local material IDs are remapped so
+identically numbered materials from different grids do not collide. The demo
+renderer maps `render.mode`, `opacity`, and `emission` to Three.js materials.
+Self-emission changes the voxel's appearance only; it does not illuminate
+nearby geometry or create a bloom halo.
+
+This is an initial runtime slice, not full Object execution support. Collision
+metadata, Object state, components, methods, events, scripts, Motion tracks,
+and Assembly joint behavior are represented by document types but are not yet
+executed by the runtime. Standalone `PartDefinitionDocument` files are data
+contracts for the editor/library workflow; the scene loader currently loads
+the inline grids embedded in an Object's Assembly.
+
+A standalone Part stores its own grid and palette:
+
+```yaml
+version: 1
+kind: object-part
+id: neon-panel
+name: Neon panel
+origin: [0, 0, 0]
+grid:
+  size: [1, 1, 2]
+  materials:
+    - id: 1
+      name: cyan-glow
+      render:
+        mode: transparent
+        color: "#80dfff"
+        opacity: 0.35
+        emission:
+          color: "#40cfff"
+          intensity: 2.0
+  boxes:
+    - from: [0, 0, 0]
+      to: [1, 1, 2]
+      material: 1
+```
+
+An Object embeds its Assembly parts directly. The mapping keys (`panel` and
+`hinge` below) are the identifiers used by Script and Motion definitions:
+
+```yaml
+version: 1
+kind: object-definition
+id: neon-door
+name: Neon door
+assembly:
+  parts:
+    frame:
+      origin: [0, 0, 0]
+      grid: { size: [1, 1, 2], materials: [], boxes: [] }
+    panel:
+      origin: [0, 0, 0]
+      grid: { size: [1, 1, 2], materials: [], boxes: [] }
+  joints:
+    hinge:
+      type: revolute
+      parent: frame
+      child: panel
+      anchor: [0, 0, 0]
+      axis: [0, 0, 1]
+      limits: [0, 90]
+states:
+  opened:
+    type: boolean
+    initial: false
+methods:
+  check: {}
+scripts:
+  methods:
+    check:
+      - setState:
+          name: opened
+          value: { not: { state: opened } }
+      - if:
+          condition: { state: opened }
+          then:
+            - setJoint: { joint: hinge, value: 90 }
+          else:
+            - setJoint: { joint: hinge, value: 0 }
+```

@@ -52,6 +52,15 @@ test("serves reusable component assets as YAML", async () => {
   assert.equal(compositeComponentResponse.status, 200);
   assert.match(await compositeComponentResponse.text(), /kind: voxel-assembly/);
 
+  const objectDefinitionResponse = await fetch(
+    "http://cubica.test/api/assets/crystal-lamp",
+  );
+  assert.equal(objectDefinitionResponse.status, 200);
+  const objectDefinition = await objectDefinitionResponse.text();
+  assert.match(objectDefinition, /kind: object-definition/);
+  assert.match(objectDefinition, /emission:/);
+  assert.match(objectDefinition, /mode: transparent/);
+
   for (const formerBuildingAsset of ["cottage", "workshop", "tower", "tree"]) {
     const response = await fetch(
       `http://cubica.test/api/assets/${formerBuildingAsset}`,
@@ -99,7 +108,14 @@ test("loads the complete village as independent block objects", async () => {
     "http://cubica.test/api/scenes/meadow-village",
   );
   assert.equal(scene.name, "Meadow Village");
-  assert.equal(scene.space.size, 57);
+  assert.equal(scene.space.size, 58);
+  const crystalLamp = scene.space.getObject("crystal-lamp-0");
+  assert.ok(crystalLamp);
+  const crystalMesh = crystalLamp.definition.rig.roots[0]!.assembly.build();
+  assert.equal(crystalMesh.materials.size, 2);
+  assert.equal(crystalMesh.materials.get(1)?.render.mode, "opaque");
+  assert.equal(crystalMesh.materials.get(2)?.render.mode, "transparent");
+  assert.equal(crystalMesh.materials.get(1)?.render.emission?.intensity, 2.8);
 
   const expectedVoxelCounts = {
     cottage: 474,
@@ -180,7 +196,7 @@ test("supports the repository subpath used by GitHub Pages", async () => {
   const scene = await new SceneLoader().load(
     "http://cubica.test/cubica/api/scenes/meadow-village",
   );
-  assert.equal(scene.space.size, 57);
+  assert.equal(scene.space.size, 58);
 });
 
 test("loads the playable game through its manifest", async () => {
@@ -192,7 +208,7 @@ test("loads the playable game through its manifest", async () => {
   assert.equal(game.settings.view.default, "overview");
   assert.equal(game.settings.editing.floodFill, true);
   assert.equal(game.scene.name, "Meadow Village");
-  assert.equal(game.scene.space.size, 57);
+  assert.equal(game.scene.space.size, 58);
   assert.equal(game.player.character.id, "human");
   assert.equal(game.player.behavior.id, "player");
   assert.deepEqual(

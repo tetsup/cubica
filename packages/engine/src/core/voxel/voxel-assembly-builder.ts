@@ -1,6 +1,8 @@
 import { createVoxelMesh, type VoxelMesh } from "./voxel-mesh.ts";
 import { VoxelAssembly } from "./voxel-assembly.ts";
 import type { Transform } from "../math/transform.ts";
+import type { MaterialId } from "./voxel-grid.ts";
+import type { VoxelMaterialDefinition } from "./voxel-material.ts";
 
 function rotateVector(
   x: number,
@@ -28,9 +30,22 @@ export function buildVoxelAssembly(assembly: VoxelAssembly): VoxelMesh {
   const normals: number[] = [];
   const materialIds: number[] = [];
   const indices: number[] = [];
+  const materials = new Map<MaterialId, VoxelMaterialDefinition>();
+  let nextMaterialId = 1;
 
-  for (const placement of assembly.placementsView) {
-    const mesh = placement.grid.build();
+  const placementMeshes = assembly.placementsView.map((placement) => ({
+    placement,
+    mesh: placement.grid.build(),
+  }));
+  for (const { mesh } of placementMeshes) {
+    for (const materialId of mesh.materialIds) {
+      if (!mesh.materials.has(materialId)) {
+        nextMaterialId = Math.max(nextMaterialId, materialId + 1);
+      }
+    }
+  }
+
+  for (const { placement, mesh } of placementMeshes) {
     const transform = placement.transform;
     const vertexOffset = positions.length / 3;
     for (let index = 0; index < mesh.positions.length; index += 3) {
@@ -50,7 +65,18 @@ export function buildVoxelAssembly(assembly: VoxelAssembly): VoxelMesh {
       const length = Math.hypot(...normal);
       normals.push(normal[0] / length, normal[1] / length, normal[2] / length);
     }
-    for (const materialId of mesh.materialIds) materialIds.push(materialId);
+    const materialRemap = new Map<number, number>();
+    for (const [materialId, definition] of mesh.materials) {
+      if (nextMaterialId > 0xffff) {
+        throw new RangeError("Assembly contains too many grid-local materials");
+      }
+      materialRemap.set(materialId, nextMaterialId);
+      materials.set(nextMaterialId, { ...definition, id: nextMaterialId });
+      nextMaterialId += 1;
+    }
+    for (const materialId of mesh.materialIds) {
+      materialIds.push(materialRemap.get(materialId) ?? materialId);
+    }
     const mirrored =
       transform.scale.x * transform.scale.y * transform.scale.z < 0;
     for (let index = 0; index < mesh.indices.length; index += 3) {
@@ -61,5 +87,5 @@ export function buildVoxelAssembly(assembly: VoxelAssembly): VoxelMesh {
     }
   }
 
-  return createVoxelMesh(positions, normals, materialIds, indices);
+  return createVoxelMesh(positions, normals, materialIds, indices, materials);
 }
