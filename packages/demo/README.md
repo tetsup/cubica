@@ -151,9 +151,14 @@ serialization, and persistent storage are not implemented yet.
 The **VoxelGrid Editor** toolbar action opens a standalone 16 × 16 × 16 asset
 editor. Shape mode starts with a one-voxel-thick hollow cuboid; its dimensions
 and origin can be changed, and additional solid cuboids can be added or cut
-away. Surface mode paints a selected occupied cell with one material shared by
-all six directions. Paint supports color, opacity, and emission. The preview
-rebuilds its cached mesh after edits and exports the resulting grid document as
-YAML for use in an object asset. Opaque-to-opaque internal faces are culled;
-boundaries involving transparent materials retain both sides so geometry
-behind glass remains visible.
+away. Surface mode provides a continuous brush, a same-material flood fill on
+the selected face plane, multi-cell selection, and an in-editor copy/paste
+clipboard. The brush interpolates between pointer samples so quick drags do not
+leave gaps. While any surface tool is active, pointer movement is reserved for
+editing and does not orbit the camera; camera orbit remains available in Shape
+mode. Paint supports color, opacity, and emission, with one material shared by
+all six directions of each voxel. The preview rebuilds its cached mesh after
+edits and exports the resulting grid document as YAML for use in an object
+asset. Opaque-to-opaque internal faces are culled; boundaries involving
+transparent materials retain both sides so geometry behind glass remains
+visible.

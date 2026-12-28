@@ -9,6 +9,13 @@ import {
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { stringify } from "yaml";
+import {
+  copyVoxelCells,
+  findConnectedVoxelCells,
+  pasteVoxelCells,
+  interpolateVoxelStrokeCells,
+  type VoxelClipboard,
+} from "./voxel-grid-paint.ts";
 
 const GRID_SIZE = { x: 16, y: 16, z: 16 } as const;
 const BASE_MATERIAL: VoxelMaterialDefinition = {
@@ -57,7 +64,7 @@ function createEditorShell(): HTMLElement {
       </header>
       <div class="voxel-grid-editor-body">
         <div class="voxel-grid-preview" id="voxel-grid-preview">
-          <div class="voxel-grid-preview-hint">Drag to orbit · Pinch or wheel to zoom · Tap a cell to paint</div>
+          <div class="voxel-grid-preview-hint" id="voxel-grid-preview-hint">Shape: drag to orbit · Pinch or wheel to zoom</div>
         </div>
         <aside class="voxel-grid-tools">
           <div class="voxel-grid-tabs" role="group" aria-label="Editing mode">
@@ -88,11 +95,20 @@ function createEditorShell(): HTMLElement {
           </section>
           <section class="voxel-grid-tool-panel" data-panel="surface" hidden>
             <h3>Surface</h3>
-            <p>Tap a surface cell in the preview. One cell uses the same material on all six directions.</p>
+            <div class="voxel-grid-paint-tools" role="group" aria-label="Paint tool">
+              <button type="button" data-paint-tool="paint" class="active" aria-pressed="true">Brush</button>
+              <button type="button" data-paint-tool="fill" aria-pressed="false">Fill</button>
+              <button type="button" data-paint-tool="select" aria-pressed="false">Select</button>
+              <button type="button" data-paint-tool="paste" aria-pressed="false">Paste</button>
+            </div>
+            <div class="voxel-grid-actions voxel-grid-selection-actions">
+              <button type="button" id="voxel-copy-selection">Copy selection</button>
+              <button type="button" id="voxel-clear-selection">Clear selection</button>
+            </div>
+            <p class="voxel-grid-selection" id="voxel-grid-selection-status">No cells selected · Tap and drag to paint</p>
             <label class="voxel-grid-color-field">Paint color <input id="voxel-paint-color" type="color" value="#78a957"></label>
             <label class="voxel-grid-range-field">Opacity <output id="voxel-paint-opacity-value">100%</output><input id="voxel-paint-opacity" type="range" min="0" max="100" value="100"></label>
             <label class="voxel-grid-check-field"><input id="voxel-paint-emission" type="checkbox"> Emission</label>
-            <p class="voxel-grid-selection" id="voxel-grid-painted">Tap a cell to paint it</p>
           </section>
           <div class="voxel-grid-footer">
             <button type="button" id="voxel-grid-export">Export YAML</button>
@@ -119,6 +135,7 @@ export class VoxelGridEditor {
   private readonly controls: OrbitControls;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
+  private readonly selectionOverlay = new THREE.Group();
   private readonly resizeObserver: ResizeObserver;
   private grid: VoxelGrid;
   private materials: VoxelMaterialDefinition[] = [
@@ -129,9 +146,13 @@ export class VoxelGridEditor {
   private nextMaterialId = 3;
   private mesh: THREE.Mesh | null = null;
   private activeMode: "shape" | "surface" = "shape";
-  private selectedCell: readonly [number, number, number] | null = null;
+  private paintTool: "paint" | "fill" | "select" | "paste" = "paint";
+  private selectedCells = new Map<string, readonly [number, number, number]>();
   private selectedFaceTarget: readonly [number, number, number] | null = null;
+  private clipboard: VoxelClipboard | null = null;
+  private lastPaintCell: readonly [number, number, number] | null = null;
   private pointerStart: { x: number; y: number } | null = null;
+  private paintedThisStroke = new Set<string>();
   private animationFrame = 0;
   private isOpen = false;
 
@@ -155,6 +176,7 @@ export class VoxelGridEditor {
     const light = new THREE.DirectionalLight(0xffffff, 2.2);
     light.position.set(-20, -24, 30);
     this.scene.add(light);
+    this.scene.add(this.selectionOverlay);
     const floorGrid = new THREE.GridHelper(20, 20, 0x667080, 0x39414e);
     floorGrid.rotation.x = Math.PI / 2;
     floorGrid.position.set(0, 0, -8.05);
@@ -191,6 +213,21 @@ export class VoxelGridEditor {
       .querySelector<HTMLButtonElement>("#voxel-remove-selected-cell")!
       .addEventListener("click", () => this.removeSelectedCell());
     this.root
+      .querySelectorAll<HTMLButtonElement>("[data-paint-tool]")
+      .forEach((button) => {
+        button.addEventListener("click", () =>
+          this.setPaintTool(
+            button.dataset.paintTool as "paint" | "fill" | "select" | "paste",
+          ),
+        );
+      });
+    this.root
+      .querySelector<HTMLButtonElement>("#voxel-copy-selection")!
+      .addEventListener("click", () => this.copySelection());
+    this.root
+      .querySelector<HTMLButtonElement>("#voxel-clear-selection")!
+      .addEventListener("click", () => this.clearSelection());
+    this.root
       .querySelector<HTMLInputElement>("#voxel-paint-color")!
       .addEventListener("change", () => this.updatePaintMaterial());
     this.root
@@ -211,10 +248,38 @@ export class VoxelGridEditor {
       .addEventListener("click", () => this.exportYaml());
     this.renderer.domElement.addEventListener("pointerdown", (event) => {
       this.pointerStart = { x: event.clientX, y: event.clientY };
+      if (this.activeMode === "surface") {
+        this.controls.enabled = false;
+        this.renderer.domElement.setPointerCapture(event.pointerId);
+        this.paintedThisStroke.clear();
+        this.lastPaintCell = null;
+        this.handleSurfacePointer(event);
+      }
     });
-    this.renderer.domElement.addEventListener("pointerup", (event) =>
-      this.handlePointerUp(event),
-    );
+    this.renderer.domElement.addEventListener("pointermove", (event) => {
+      if (
+        this.pointerStart &&
+        this.activeMode === "surface" &&
+        this.paintTool === "paint"
+      ) {
+        this.handleSurfacePointer(event);
+      }
+    });
+    this.renderer.domElement.addEventListener("pointerup", (event) => {
+      if (this.activeMode === "surface") {
+        this.pointerStart = null;
+        this.controls.enabled = true;
+        if (this.renderer.domElement.hasPointerCapture(event.pointerId)) {
+          this.renderer.domElement.releasePointerCapture(event.pointerId);
+        }
+      } else {
+        this.handlePointerUp(event);
+      }
+    });
+    this.renderer.domElement.addEventListener("pointercancel", () => {
+      this.pointerStart = null;
+      this.controls.enabled = true;
+    });
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.preview);
     this.updateMesh();
@@ -266,7 +331,38 @@ export class VoxelGridEditor {
     this.root.querySelectorAll<HTMLElement>("[data-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.panel !== mode;
     });
-    this.setStatus(mode === "shape" ? "Shape editing" : "Surface painting");
+    this.controls.enabled = true;
+    this.root.querySelector("#voxel-grid-preview-hint")!.textContent =
+      mode === "shape"
+        ? "Shape: drag to orbit · Pinch or wheel to zoom"
+        : "Surface: tap or drag to paint · Camera is locked while editing";
+    this.setStatus(
+      mode === "shape"
+        ? "Shape editing · Drag to orbit"
+        : "Surface editing · Drag to paint",
+    );
+  }
+
+  private setPaintTool(tool: "paint" | "fill" | "select" | "paste"): void {
+    this.paintTool = tool;
+    this.root
+      .querySelectorAll<HTMLButtonElement>("[data-paint-tool]")
+      .forEach((button) => {
+        const active = button.dataset.paintTool === tool;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+    const labels = {
+      paint: "Brush: tap or drag to paint continuously",
+      fill: "Fill: tap a cell to fill its connected area",
+      select: "Select: tap cells to add or remove them from selection",
+      paste: this.clipboard
+        ? "Paste: tap a cell to place the copied cells"
+        : "Copy cells first",
+    };
+    this.root.querySelector("#voxel-grid-selection-status")!.textContent =
+      `${this.selectedCells.size} cells selected · ${labels[tool]}`;
+    this.setStatus(labels[tool]);
   }
 
   private applyBox(operation: "add" | "subtract"): void {
@@ -305,10 +401,7 @@ export class VoxelGridEditor {
         from: [x, y, z],
         to: [x + width, y + depth, z + height],
       });
-      this.selectedCell = null;
-      this.selectedFaceTarget = null;
-      this.root.querySelector("#voxel-grid-selection")!.textContent =
-        "Tap a surface cell to select it";
+      this.clearSelection();
       this.updateMesh();
       this.setStatus("Hollow cuboid created");
     } catch (error) {
@@ -354,21 +447,73 @@ export class VoxelGridEditor {
     this.updateMesh();
   }
 
+  private addAdjacentCell(): void {
+    const target = this.selectedFaceTarget;
+    if (!target) {
+      this.setStatus("Select a surface cell first");
+      return;
+    }
+    if (
+      target[0] < 0 ||
+      target[0] >= this.grid.size.x ||
+      target[1] < 0 ||
+      target[1] >= this.grid.size.y ||
+      target[2] < 0 ||
+      target[2] >= this.grid.size.z ||
+      this.grid.get(...target) !== 0
+    ) {
+      this.setStatus("Adjacent cell is outside the grid or already occupied");
+      return;
+    }
+    this.grid.set(...target, 1);
+    this.updateMesh();
+    this.setStatus(`Added cell ${target.join(", ")}`);
+  }
+
+  private removeSelectedCell(): void {
+    const cell = this.selectedCells.values().next().value as
+      readonly [number, number, number] | undefined;
+    if (!cell) {
+      this.setStatus("Select a cell first");
+      return;
+    }
+    this.grid.set(...cell, 0);
+    this.clearSelection();
+    this.updateMesh();
+    this.setStatus("Selected cell removed");
+  }
+
   private handlePointerUp(event: PointerEvent): void {
     if (!this.pointerStart) return;
     const start = this.pointerStart;
     this.pointerStart = null;
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6)
       return;
+    const picked = this.pickCell(event);
+    if (!picked) return;
+    const { cell } = picked;
+    this.selectedCells.clear();
+    this.selectedCells.set(this.cellKey(cell), cell);
+    this.selectedFaceTarget = picked.adjacent;
+    this.updateSelectionOverlay();
+    this.root.querySelector("#voxel-grid-selection")!.textContent =
+      `Selected cell ${cell.join(", ")}`;
+  }
+
+  private pickCell(event: PointerEvent): {
+    cell: [number, number, number];
+    normalAxis: 0 | 1 | 2;
+    adjacent: [number, number, number];
+  } | null {
     const bounds = this.renderer.domElement.getBoundingClientRect();
     this.pointer.set(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
       -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    if (!this.mesh) return;
+    if (!this.mesh) return null;
     const hit = this.raycaster.intersectObject(this.mesh, false)[0];
-    if (!hit || !hit.face) return;
+    if (!hit || !hit.face) return null;
     const localPoint = hit.point.clone().sub(this.mesh.position);
     const normal = hit.face.normal;
     const cell: [number, number, number] = [
@@ -379,57 +524,146 @@ export class VoxelGridEditor {
     if (
       cell.some((value) => value < 0 || value >= 16) ||
       this.grid.get(...cell) === 0
+    ) {
+      return null;
+    }
+    const absoluteNormal = [
+      Math.abs(normal.x),
+      Math.abs(normal.y),
+      Math.abs(normal.z),
+    ];
+    const normalAxis = absoluteNormal.indexOf(Math.max(...absoluteNormal)) as
+      0 | 1 | 2;
+    return {
+      cell,
+      normalAxis,
+      adjacent: [
+        cell[0] + Math.round(normal.x),
+        cell[1] + Math.round(normal.y),
+        cell[2] + Math.round(normal.z),
+      ],
+    };
+  }
+
+  private handleSurfacePointer(event: PointerEvent): void {
+    const picked = this.pickCell(event);
+    if (!picked) return;
+    const { cell, normalAxis } = picked;
+    if (this.paintTool === "paint") {
+      const from = this.lastPaintCell ?? cell;
+      let changed = 0;
+      for (const strokeCell of interpolateVoxelStrokeCells([...from], cell)) {
+        const key = this.cellKey(strokeCell);
+        if (
+          this.paintedThisStroke.has(key) ||
+          this.grid.get(...strokeCell) === 0 ||
+          this.grid.get(...strokeCell) === this.selectedMaterialId
+        )
+          continue;
+        this.paintedThisStroke.add(key);
+        this.grid.set(...strokeCell, this.selectedMaterialId);
+        changed += 1;
+      }
+      this.lastPaintCell = cell;
+      if (changed > 0) this.updateMesh();
+      this.setStatus(`Painting · ${cell.join(", ")}`);
+      return;
+    }
+    if (this.paintTool === "fill") {
+      this.fillConnected(cell, normalAxis);
+    } else if (this.paintTool === "select") {
+      const key = this.cellKey(cell);
+      if (this.selectedCells.has(key)) this.selectedCells.delete(key);
+      else this.selectedCells.set(key, cell);
+      this.updateSelectionOverlay();
+      this.updateSelectionStatus();
+    } else if (this.paintTool === "paste") {
+      this.pasteAt(cell);
+    }
+  }
+
+  private fillConnected(
+    start: readonly [number, number, number],
+    normalAxis: 0 | 1 | 2,
+  ): void {
+    const cells = findConnectedVoxelCells(this.grid, [...start], normalAxis);
+    if (
+      cells.length === 0 ||
+      this.grid.get(...start) === this.selectedMaterialId
     )
       return;
-    this.selectedCell = cell;
-    this.selectedFaceTarget = [
-      cell[0] + Math.round(normal.x),
-      cell[1] + Math.round(normal.y),
-      cell[2] + Math.round(normal.z),
-    ];
-    if (this.activeMode === "surface") {
-      this.grid.set(...cell, this.selectedMaterialId);
-      this.updateMesh();
-      this.root.querySelector("#voxel-grid-painted")!.textContent =
-        `Painted cell ${cell.join(", ")}`;
-      this.setStatus(`Painted ${cell.join(", ")}`);
-    } else {
-      this.root.querySelector("#voxel-grid-selection")!.textContent =
-        `Cell ${cell.join(", ")} · Adjacent ${this.selectedFaceTarget.join(", ")}`;
-    }
-  }
-
-  private addAdjacentCell(): void {
-    const target = this.selectedFaceTarget;
-    if (!target) {
-      this.setStatus("Select a surface cell first");
-      return;
-    }
-    if (target.some((value) => value < 0 || value >= 16)) {
-      this.setStatus("Adjacent cell is outside the grid");
-      return;
-    }
-    if (this.grid.get(...target) !== 0) {
-      this.setStatus("Adjacent cell is already occupied");
-      return;
-    }
-    this.grid.set(...target, 1);
+    for (const cell of cells) this.grid.set(...cell, this.selectedMaterialId);
     this.updateMesh();
-    this.setStatus(`Added cell ${target.join(", ")}`);
+    this.setStatus(`Filled ${cells.length} connected cells`);
   }
 
-  private removeSelectedCell(): void {
-    if (!this.selectedCell) {
-      this.setStatus("Select a cell first");
+  private copySelection(): void {
+    if (this.selectedCells.size === 0) {
+      this.setStatus("Select cells before copying");
       return;
     }
-    this.grid.set(...this.selectedCell, 0);
-    this.selectedCell = null;
+    const cells = [...this.selectedCells.values()];
+    this.clipboard = copyVoxelCells(
+      this.grid,
+      cells.map((cell) => [...cell]),
+    );
+    this.setStatus(`Copied ${cells.length} cells`);
+    this.updateSelectionStatus();
+  }
+
+  private pasteAt(anchor: readonly [number, number, number]): void {
+    if (!this.clipboard) {
+      this.setStatus("Copy cells before pasting");
+      return;
+    }
+    const pasted = pasteVoxelCells(this.grid, this.clipboard, [...anchor]);
+    this.updateMesh();
+    this.setStatus(`Pasted ${pasted} cells`);
+  }
+
+  private clearSelection(): void {
+    this.selectedCells.clear();
     this.selectedFaceTarget = null;
-    this.root.querySelector("#voxel-grid-selection")!.textContent =
-      "Tap a surface cell to select it";
-    this.updateMesh();
-    this.setStatus("Selected cell removed");
+    this.updateSelectionOverlay();
+    this.updateSelectionStatus();
+  }
+
+  private updateSelectionStatus(): void {
+    const hint =
+      this.paintTool === "select"
+        ? "Tap cells to toggle selection"
+        : "Choose Select to select cells";
+    this.root.querySelector("#voxel-grid-selection-status")!.textContent =
+      `${this.selectedCells.size} cells selected · ${hint}`;
+  }
+
+  private cellKey(cell: readonly [number, number, number]): string {
+    return cell.join(",");
+  }
+
+  private updateSelectionOverlay(): void {
+    while (this.selectionOverlay.children.length > 0) {
+      const child = this.selectionOverlay.children[0]!;
+      this.selectionOverlay.remove(child);
+      if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    }
+    for (const cell of this.selectedCells.values()) {
+      const boxGeometry = new THREE.BoxGeometry(1.04, 1.04, 1.04);
+      const geometry = new THREE.EdgesGeometry(boxGeometry);
+      boxGeometry.dispose();
+      const material = new THREE.LineBasicMaterial({
+        color: 0xffdf62,
+        depthTest: false,
+      });
+      const outline = new THREE.LineSegments(geometry, material);
+      outline.position.set(cell[0] - 7.5, cell[1] - 7.5, cell[2] - 7.5);
+      outline.renderOrder = 10;
+      this.selectionOverlay.add(outline);
+    }
+    this.render();
   }
 
   private updateMesh(): void {
@@ -445,6 +679,7 @@ export class VoxelGridEditor {
     this.mesh.position.set(-8, -8, -8);
     this.mesh.castShadow = true;
     this.scene.add(this.mesh);
+    this.updateSelectionOverlay();
     this.render();
   }
 
