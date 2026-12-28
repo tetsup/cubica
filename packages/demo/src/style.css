@@ -1836,8 +1836,7 @@ button {
   padding-top: 9px;
   border-top: 1px solid #3c4657;
 }
-.assembly-joint-field,
-.assembly-joint-endpoints label {
+.assembly-joint-section label {
   display: grid;
   min-width: 0;
   gap: 4px;
@@ -1845,7 +1844,7 @@ button {
   font-size: 9px;
 }
 .assembly-joint-section select,
-.assembly-joint-section input {
+.assembly-joint-section input:not([type="range"]) {
   width: 100%;
   min-width: 0;
   height: 30px;
@@ -1863,16 +1862,16 @@ button {
   gap: 7px;
   margin-top: 8px;
 }
-.assembly-joint-endpoints fieldset {
+.assembly-joint-axis-fields {
   display: grid;
   min-width: 0;
   gap: 7px;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 7px;
   border: 1px solid #465164;
   border-radius: 6px;
 }
-.assembly-joint-endpoints legend {
+.assembly-joint-axis-fields legend {
   padding: 0 4px;
   color: #e4eaf1;
   font-size: 9px;
@@ -1881,6 +1880,9 @@ button {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
+}
+.assembly-joint-angle-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .assembly-joint-section > button {
   width: 100%;
@@ -1894,12 +1896,42 @@ button {
   font-size: 10px;
   cursor: pointer;
 }
-.assembly-joint-section > button:disabled {
+.assembly-joint-section > button:disabled,
+.assembly-joint-simulation input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.assembly-joint-simulation {
+  margin-top: 10px;
+  padding: 8px;
+  border: 1px solid #465164;
+  border-radius: 6px;
+  background: #1a222e;
+}
+.assembly-joint-simulation label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+}
+.assembly-joint-simulation output {
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.assembly-joint-simulation input[type="range"] {
+  width: 100%;
+  margin: 9px 0 3px;
+  accent-color: #42d9ff;
+}
+.assembly-joint-range {
+  display: flex;
+  justify-content: space-between;
+  color: #8290a3;
+  font-size: 8px;
+}
 .assembly-joint-summary {
-  margin-top: 6px;
+  margin-top: 7px;
   color: #a9b8ca;
   font-size: 9px;
   line-height: 1.5;
