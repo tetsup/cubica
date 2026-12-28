@@ -352,3 +352,85 @@ test("rejects malformed world edit documents", async () => {
   );
   assert.equal(response.status, 400);
 });
+
+test("saves named VoxelGrids, lists them, and loads their complete data", async () => {
+  const document = {
+    size: { x: 2, y: 2, z: 1 },
+    materials: [
+      { id: 1, name: "shape", render: { mode: "opaque", color: "#9299a5" } },
+      {
+        id: 2,
+        name: "palette-2",
+        render: {
+          mode: "transparent",
+          color: "#abcdef",
+          opacity: 0.4,
+          emission: { color: "#abcdef", intensity: 1.5 },
+        },
+      },
+    ],
+    voxels: [1, 2, 0, 1],
+  };
+  const save = await fetch("http://cubica.test/api/voxel-grids", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Crystal Lamp", document }),
+  });
+  assert.equal(save.status, 200);
+  const saved = await save.json();
+  assert.equal(saved.id, "crystal-lamp");
+  assert.equal(saved.name, "Crystal Lamp");
+
+  const list = await fetch("http://cubica.test/api/voxel-grids");
+  assert.deepEqual(await list.json(), [
+    { id: "crystal-lamp", name: "Crystal Lamp" },
+  ]);
+  const load = await fetch(`http://cubica.test/api/voxel-grids/${saved.id}`);
+  assert.deepEqual(await load.json(), {
+    id: "crystal-lamp",
+    name: "Crystal Lamp",
+    document,
+  });
+});
+
+test("updates a named VoxelGrid and rejects invalid documents", async () => {
+  const document = {
+    size: { x: 1, y: 1, z: 1 },
+    materials: [{ id: 1, name: "shape", render: { mode: "opaque" } }],
+    voxels: [1],
+  };
+  for (const color of ["#111111", "#222222"]) {
+    const response = await fetch("http://cubica.test/api/voxel-grids", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Single Block",
+        document: {
+          ...document,
+          materials: [
+            { id: 1, name: "shape", render: { mode: "opaque", color } },
+          ],
+        },
+      }),
+    });
+    assert.equal(response.status, 200);
+  }
+  const list = await fetch("http://cubica.test/api/voxel-grids");
+  const listed = (await list.json()) as Array<{ id: string; name: string }>;
+  assert.ok(
+    listed.some(
+      (entry) => entry.id === "single-block" && entry.name === "Single Block",
+    ),
+  );
+  const invalid = await fetch("http://cubica.test/api/voxel-grids", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: "Broken",
+      document: { size: { x: 2, y: 2, z: 2 }, materials: [], voxels: [1] },
+    }),
+  });
+  assert.equal(invalid.status, 400);
+  const missing = await fetch("http://cubica.test/api/voxel-grids/unknown");
+  assert.equal(missing.status, 404);
+});

@@ -120,6 +120,10 @@ function createEditorShell(): HTMLElement {
             </div>
           </section>
           <div class="voxel-grid-footer">
+            <label class="voxel-grid-save-name">Name <input id="voxel-grid-name" type="text" maxlength="80" placeholder="My voxel grid"></label>
+            <button type="button" class="primary" id="voxel-grid-save">Save to API</button>
+            <label class="voxel-grid-load-label">Saved VoxelGrids <select id="voxel-grid-saved-list"><option value="">No saved VoxelGrids</option></select></label>
+            <button type="button" id="voxel-grid-load">Load selected</button>
             <button type="button" id="voxel-grid-export">Export YAML</button>
             <span id="voxel-grid-status" role="status">Hollow shell ready</span>
           </div>
@@ -259,6 +263,12 @@ export class VoxelGridEditor {
     this.root
       .querySelector<HTMLButtonElement>("#voxel-grid-export")!
       .addEventListener("click", () => this.exportYaml());
+    this.root
+      .querySelector<HTMLButtonElement>("#voxel-grid-save")!
+      .addEventListener("click", () => void this.saveToApi());
+    this.root
+      .querySelector<HTMLButtonElement>("#voxel-grid-load")!
+      .addEventListener("click", () => void this.loadFromApi());
     this.renderPalette();
     this.syncPaletteEditor();
     this.renderer.domElement.addEventListener("pointerdown", (event) => {
@@ -303,6 +313,7 @@ export class VoxelGridEditor {
   private open(): void {
     this.root.hidden = false;
     this.isOpen = true;
+    void this.refreshSavedGrids();
     this.resize();
     this.controls.update();
     this.animate();
@@ -755,6 +766,161 @@ export class VoxelGridEditor {
     this.scene.add(this.mesh);
     this.updateSelectionOverlay();
     this.render();
+  }
+
+  private apiUrl(path = ""): string {
+    return new URL(
+      `${import.meta.env.BASE_URL}api/voxel-grids${path}`,
+      window.location.origin,
+    ).toString();
+  }
+
+  private async refreshSavedGrids(): Promise<void> {
+    const select = this.root.querySelector<HTMLSelectElement>(
+      "#voxel-grid-saved-list",
+    )!;
+    try {
+      const response = await fetch(this.apiUrl());
+      if (!response.ok) throw new Error("Unable to list saved VoxelGrids");
+      const documents: unknown = await response.json();
+      if (!Array.isArray(documents)) throw new Error("Invalid VoxelGrid list");
+      const selected = select.value;
+      select.replaceChildren();
+      if (documents.length === 0) {
+        select.add(new Option("No saved VoxelGrids", ""));
+        return;
+      }
+      for (const item of documents) {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          typeof item.id !== "string" ||
+          typeof item.name !== "string"
+        )
+          continue;
+        select.add(new Option(item.name, item.id));
+      }
+      if ([...select.options].some((option) => option.value === selected)) {
+        select.value = selected;
+      }
+    } catch (error) {
+      this.setStatus(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async saveToApi(): Promise<void> {
+    const nameInput =
+      this.root.querySelector<HTMLInputElement>("#voxel-grid-name")!;
+    const name = nameInput.value.trim();
+    if (!name) {
+      this.setStatus("Enter a name before saving");
+      nameInput.focus();
+      return;
+    }
+    const document = {
+      size: this.grid.size,
+      materials: this.materials,
+      voxels: Array.from(this.grid.copyData()),
+    };
+    try {
+      const response = await fetch(this.apiUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, document }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          result && typeof result === "object" && "error" in result
+            ? String(result.error)
+            : "Unable to save VoxelGrid";
+        throw new Error(message);
+      }
+      this.setStatus(`Saved: ${name}`);
+      await this.refreshSavedGrids();
+      if (result && typeof result === "object" && "id" in result) {
+        this.root.querySelector<HTMLSelectElement>(
+          "#voxel-grid-saved-list",
+        )!.value = String(result.id);
+      }
+    } catch (error) {
+      this.setStatus(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async loadFromApi(): Promise<void> {
+    const id = this.root.querySelector<HTMLSelectElement>(
+      "#voxel-grid-saved-list",
+    )!.value;
+    if (!id) {
+      this.setStatus("Select a saved VoxelGrid first");
+      return;
+    }
+    try {
+      const response = await fetch(this.apiUrl(`/${encodeURIComponent(id)}`));
+      if (!response.ok) throw new Error("Unable to load selected VoxelGrid");
+      const saved: unknown = await response.json();
+      if (!saved || typeof saved !== "object") {
+        throw new Error("Invalid saved VoxelGrid document");
+      }
+      const savedRecord = saved as Record<string, unknown>;
+      if (
+        typeof savedRecord.name !== "string" ||
+        !savedRecord.document ||
+        typeof savedRecord.document !== "object"
+      )
+        throw new Error("Invalid saved VoxelGrid document");
+      const document = savedRecord.document as {
+        size?: { x?: number; y?: number; z?: number };
+        materials?: VoxelMaterialDefinition[];
+        voxels?: number[];
+      };
+      const { size, materials, voxels } = document;
+      if (
+        !size ||
+        !Number.isSafeInteger(size.x) ||
+        !Number.isSafeInteger(size.y) ||
+        !Number.isSafeInteger(size.z) ||
+        !Array.isArray(materials) ||
+        !Array.isArray(voxels) ||
+        voxels.length !== size.x! * size.y! * size.z! ||
+        !voxels.every(
+          (value) => Number.isInteger(value) && value >= 0 && value <= 0xffff,
+        )
+      )
+        throw new Error("Invalid saved VoxelGrid data");
+      const nextGrid = new VoxelGrid(
+        { x: size.x!, y: size.y!, z: size.z! },
+        Uint16Array.from(voxels),
+        materials,
+      );
+      const nextPalette = materials
+        .filter((material) => material.id !== BASE_MATERIAL.id)
+        .map((material) => {
+          const render = material.render;
+          return {
+            id: material.id,
+            color: render?.color ?? "#ffffff",
+            opacity: render?.mode === "transparent" ? render.opacity : 1,
+            emission: !!render?.emission,
+          };
+        });
+      this.grid = nextGrid;
+      this.materials = [...materials];
+      this.palette = nextPalette;
+      this.selectedMaterialId = nextPalette[0]?.id ?? 1;
+      this.nextMaterialId =
+        Math.max(1, ...materials.map((material) => material.id)) + 1;
+      this.clearSelection();
+      this.renderPalette();
+      this.syncPaletteEditor();
+      this.updateMesh();
+      this.root.querySelector<HTMLInputElement>("#voxel-grid-name")!.value =
+        savedRecord.name as string;
+      this.setStatus(`Loaded: ${savedRecord.name as string}`);
+    } catch (error) {
+      this.setStatus(error instanceof Error ? error.message : String(error));
+    }
   }
 
   private exportYaml(): void {

@@ -47,6 +47,10 @@ const gameDocuments = new Map(
 );
 const saveDocuments = new Map<string, unknown>();
 const worldEditDocuments = new Map<string, unknown>();
+const voxelGridDocuments = new Map<
+  string,
+  { id: string; name: string; document: unknown }
+>();
 
 function yamlResponse(content: string | undefined, path: string): Response {
   if (content === undefined) {
@@ -58,6 +62,91 @@ function yamlResponse(content: string | undefined, path: string): Response {
 }
 
 export const handlers = [
+  http.get("*/api/voxel-grids", () =>
+    HttpResponse.json(
+      [...voxelGridDocuments.values()].map(({ id, name }) => ({ id, name })),
+    ),
+  ),
+  http.post("*/api/voxel-grids", async ({ request }) => {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return HttpResponse.json(
+        { error: "VoxelGrid data must be valid JSON" },
+        { status: 400 },
+      );
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return HttpResponse.json(
+        { error: "A name and VoxelGrid document are required" },
+        { status: 400 },
+      );
+    }
+    const payload = body as Record<string, unknown>;
+    if (
+      typeof payload.name !== "string" ||
+      !payload.name.trim() ||
+      payload.name.trim().length > 80 ||
+      !payload.document ||
+      typeof payload.document !== "object" ||
+      Array.isArray(payload.document)
+    ) {
+      return HttpResponse.json(
+        { error: "A name and VoxelGrid document are required" },
+        { status: 400 },
+      );
+    }
+    const document = payload.document as {
+      size?: { x?: unknown; y?: unknown; z?: unknown };
+      materials?: unknown;
+      voxels?: unknown;
+    };
+    const { size, materials, voxels } = document;
+    if (
+      !size ||
+      ![size.x, size.y, size.z].every(
+        (value) => Number.isSafeInteger(value) && Number(value) > 0,
+      ) ||
+      !Array.isArray(materials) ||
+      !Array.isArray(voxels) ||
+      voxels.length !== Number(size.x) * Number(size.y) * Number(size.z) ||
+      !voxels.every(
+        (value) => Number.isInteger(value) && value >= 0 && value <= 0xffff,
+      )
+    ) {
+      return HttpResponse.json(
+        { error: "Invalid VoxelGrid document" },
+        { status: 400 },
+      );
+    }
+    const name = (payload.name as string).trim();
+    const baseId =
+      name
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "voxel-grid";
+    const existing = [...voxelGridDocuments.values()].find(
+      (entry) => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+    let id = existing?.id ?? baseId;
+    let suffix = 2;
+    while (!existing && voxelGridDocuments.has(id))
+      id = `${baseId}-${suffix++}`;
+    voxelGridDocuments.set(id, { id, name, document });
+    return HttpResponse.json({ id, name, saved: true });
+  }),
+  http.get("*/api/voxel-grids/:gridId", ({ params }) => {
+    const saved = voxelGridDocuments.get(String(params.gridId));
+    if (!saved) {
+      return HttpResponse.json(
+        { error: "VoxelGrid not found" },
+        { status: 404 },
+      );
+    }
+    return HttpResponse.json(saved);
+  }),
   http.get("*/api/games/:gameId", ({ params }) => {
     const id = String(params.gameId);
     const content = gameDocuments.get(id);
