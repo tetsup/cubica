@@ -10,6 +10,13 @@ import {
 import { createThreeMesh } from "@cubica/renderer";
 import { stringify } from "yaml";
 import {
+  createDefaultVoxelPalette,
+  addVoxelPaletteEntry,
+  createVoxelPaletteMaterial,
+  updateVoxelPaletteEntry,
+  type VoxelPaletteEntry,
+} from "./voxel-grid-palette.ts";
+import {
   copyVoxelCells,
   findConnectedVoxelCells,
   pasteVoxelCells,
@@ -22,11 +29,6 @@ const BASE_MATERIAL: VoxelMaterialDefinition = {
   id: 1,
   name: "shape",
   render: { mode: "opaque", color: "#9299a5" },
-};
-const DEFAULT_PAINT_MATERIAL: VoxelMaterialDefinition = {
-  id: 2,
-  name: "paint-2",
-  render: { mode: "opaque", color: "#78a957" },
 };
 
 function materialForId(
@@ -106,9 +108,16 @@ function createEditorShell(): HTMLElement {
               <button type="button" id="voxel-clear-selection">Clear selection</button>
             </div>
             <p class="voxel-grid-selection" id="voxel-grid-selection-status">No cells selected · Tap and drag to paint</p>
-            <label class="voxel-grid-color-field">Paint color <input id="voxel-paint-color" type="color" value="#78a957"></label>
-            <label class="voxel-grid-range-field">Opacity <output id="voxel-paint-opacity-value">100%</output><input id="voxel-paint-opacity" type="range" min="0" max="100" value="100"></label>
-            <label class="voxel-grid-check-field"><input id="voxel-paint-emission" type="checkbox"> Emission</label>
+            <div class="voxel-grid-palette-heading">
+              <label>Color palette <small id="voxel-palette-count">32 colors</small></label>
+              <button type="button" id="voxel-palette-add">+ Add</button>
+            </div>
+            <div class="voxel-grid-palette" id="voxel-grid-palette" role="group" aria-label="Color palette"></div>
+            <div class="voxel-grid-palette-editor">
+              <label class="voxel-grid-color-field">Color <input id="voxel-paint-color" type="color" value="#ffffff"></label>
+              <label class="voxel-grid-range-field">Opacity <output id="voxel-paint-opacity-value">100%</output><input id="voxel-paint-opacity" type="range" min="0" max="100" value="100"></label>
+              <label class="voxel-grid-check-field"><input id="voxel-paint-emission" type="checkbox"> Emission</label>
+            </div>
           </section>
           <div class="voxel-grid-footer">
             <button type="button" id="voxel-grid-export">Export YAML</button>
@@ -138,12 +147,13 @@ export class VoxelGridEditor {
   private readonly selectionOverlay = new THREE.Group();
   private readonly resizeObserver: ResizeObserver;
   private grid: VoxelGrid;
+  private palette: VoxelPaletteEntry[] = createDefaultVoxelPalette();
   private materials: VoxelMaterialDefinition[] = [
     BASE_MATERIAL,
-    DEFAULT_PAINT_MATERIAL,
+    ...this.palette.map(createVoxelPaletteMaterial),
   ];
-  private selectedMaterialId = 2;
-  private nextMaterialId = 3;
+  private selectedMaterialId = this.palette[0]!.id;
+  private nextMaterialId = this.palette.length + 2;
   private mesh: THREE.Mesh | null = null;
   private activeMode: "shape" | "surface" = "shape";
   private paintTool: "paint" | "fill" | "select" | "paste" = "paint";
@@ -228,11 +238,14 @@ export class VoxelGridEditor {
       .querySelector<HTMLButtonElement>("#voxel-clear-selection")!
       .addEventListener("click", () => this.clearSelection());
     this.root
+      .querySelector<HTMLButtonElement>("#voxel-palette-add")!
+      .addEventListener("click", () => this.addPaletteColor());
+    this.root
       .querySelector<HTMLInputElement>("#voxel-paint-color")!
-      .addEventListener("change", () => this.updatePaintMaterial());
+      .addEventListener("input", () => this.updatePaintMaterial());
     this.root
       .querySelector<HTMLInputElement>("#voxel-paint-opacity")!
-      .addEventListener("change", () => this.updatePaintMaterial());
+      .addEventListener("input", () => this.updatePaintMaterial());
     this.root
       .querySelector<HTMLInputElement>("#voxel-paint-emission")!
       .addEventListener("change", () => this.updatePaintMaterial());
@@ -246,6 +259,8 @@ export class VoxelGridEditor {
     this.root
       .querySelector<HTMLButtonElement>("#voxel-grid-export")!
       .addEventListener("click", () => this.exportYaml());
+    this.renderPalette();
+    this.syncPaletteEditor();
     this.renderer.domElement.addEventListener("pointerdown", (event) => {
       this.pointerStart = { x: event.clientX, y: event.clientY };
       if (this.activeMode === "surface") {
@@ -409,6 +424,64 @@ export class VoxelGridEditor {
     }
   }
 
+  private addPaletteColor(): void {
+    const id = this.nextMaterialId++;
+    this.palette = addVoxelPaletteEntry(this.palette, id);
+    this.selectedMaterialId = id;
+    this.syncMaterials();
+    this.renderPalette();
+    this.syncPaletteEditor();
+    this.setStatus("Palette color added");
+  }
+
+  private selectPaletteColor(id: number): void {
+    this.selectedMaterialId = id;
+    this.syncPaletteEditor();
+    this.renderPalette();
+  }
+
+  private syncPaletteEditor(): void {
+    const entry = this.palette.find(
+      (candidate) => candidate.id === this.selectedMaterialId,
+    );
+    if (!entry) return;
+    this.root.querySelector<HTMLInputElement>("#voxel-paint-color")!.value =
+      entry.color;
+    this.root.querySelector<HTMLInputElement>("#voxel-paint-opacity")!.value =
+      String(Math.round(entry.opacity * 100));
+    this.root.querySelector("#voxel-paint-opacity-value")!.textContent =
+      `${Math.round(entry.opacity * 100)}%`;
+    this.root.querySelector<HTMLInputElement>(
+      "#voxel-paint-emission",
+    )!.checked = entry.emission;
+  }
+
+  private renderPalette(): void {
+    const container = this.root.querySelector<HTMLElement>(
+      "#voxel-grid-palette",
+    )!;
+    container.replaceChildren();
+    for (const entry of this.palette) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "voxel-grid-palette-swatch";
+      button.style.setProperty("--swatch-color", entry.color);
+      button.style.setProperty("--swatch-opacity", String(entry.opacity));
+      button.classList.toggle("active", entry.id === this.selectedMaterialId);
+      button.classList.toggle("emitting", entry.emission);
+      button.setAttribute("aria-label", `Select ${entry.color} palette color`);
+      button.setAttribute(
+        "aria-pressed",
+        String(entry.id === this.selectedMaterialId),
+      );
+      button.title = `${entry.color} · ${Math.round(entry.opacity * 100)}%${entry.emission ? " · Emission" : ""}`;
+      button.addEventListener("click", () => this.selectPaletteColor(entry.id));
+      container.append(button);
+    }
+    this.root.querySelector("#voxel-palette-count")!.textContent =
+      `${this.palette.length} colors`;
+  }
+
   private updatePaintMaterial(): void {
     const color =
       this.root.querySelector<HTMLInputElement>("#voxel-paint-color")!.value;
@@ -420,25 +493,26 @@ export class VoxelGridEditor {
     const emission = this.root.querySelector<HTMLInputElement>(
       "#voxel-paint-emission",
     )!.checked;
-    this.selectedMaterialId = this.nextMaterialId++;
-    const definition: VoxelMaterialDefinition = {
-      id: this.selectedMaterialId,
-      name: `paint-${this.selectedMaterialId}`,
-      render:
-        opacity < 1
-          ? {
-              mode: "transparent",
-              color,
-              opacity,
-              ...(emission ? { emission: { color, intensity: 1.5 } } : {}),
-            }
-          : {
-              mode: "opaque",
-              color,
-              ...(emission ? { emission: { color, intensity: 1.5 } } : {}),
-            },
-    };
-    this.materials = [...this.materials, definition];
+    this.palette = updateVoxelPaletteEntry(
+      this.palette,
+      this.selectedMaterialId,
+      {
+        color,
+        opacity,
+        emission,
+      },
+    );
+    this.root.querySelector("#voxel-paint-opacity-value")!.textContent =
+      `${Math.round(opacity * 100)}%`;
+    this.syncMaterials();
+    this.renderPalette();
+  }
+
+  private syncMaterials(): void {
+    this.materials = [
+      BASE_MATERIAL,
+      ...this.palette.map(createVoxelPaletteMaterial),
+    ];
     this.grid = new VoxelGrid(
       this.grid.size,
       this.grid.copyData(),

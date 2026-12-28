@@ -156,8 +156,11 @@ the selected face plane, multi-cell selection, and an in-editor copy/paste
 clipboard. The brush interpolates between pointer samples so quick drags do not
 leave gaps. While any surface tool is active, pointer movement is reserved for
 editing and does not orbit the camera; camera orbit remains available in Shape
-mode. Paint supports color, opacity, and emission, with one material shared by
-all six directions of each voxel. The preview rebuilds its cached mesh after
+mode. Surface painting uses an editable 16-by-2 color palette by default, with
+an Add action for additional entries. Each palette entry stores its color,
+opacity, and emission setting; editing an entry updates every voxel already
+using that material ID. One material is shared by all six directions of each
+voxel. The preview rebuilds its cached mesh after
 edits and exports the resulting grid document as YAML for use in an object
 asset. Opaque-to-opaque internal faces are culled; boundaries involving
 transparent materials retain both sides so geometry behind glass remains
