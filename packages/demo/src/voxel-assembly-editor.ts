@@ -794,6 +794,21 @@ export class VoxelAssemblyEditor {
   }
 
   private invalidateJointAndPreview(): void {
+    if (this.joint) {
+      const parent = this.parts.find(
+        (part) => part.id === this.joint!.parentPartId,
+      );
+      const rotating = this.parts.find(
+        (part) => part.id === this.joint!.rotatingPartId,
+      );
+      if (parent && rotating) {
+        rotating.placement.transform = evaluateRotationJoint(
+          parent.placement.transform,
+          this.joint,
+          0,
+        );
+      }
+    }
     this.joint = null;
     const slider = this.root.querySelector<HTMLInputElement>("#joint-angle")!;
     slider.value = "0";
@@ -801,7 +816,7 @@ export class VoxelAssemblyEditor {
     this.root.querySelector<HTMLOutputElement>(
       "#joint-angle-value",
     )!.textContent = "0°";
-    this.updateJointPreview();
+    this.updateAssemblyMesh();
   }
 
   private readJointInputs(): {
