@@ -23,6 +23,19 @@ interface AssemblyPart {
   placement: VoxelGridPlacement;
 }
 
+interface JointEndpoint {
+  partId: number;
+  origin: THREE.Vector3;
+  direction: THREE.Vector3;
+}
+
+interface AssemblyJoint {
+  kind: "rotation" | "slide";
+  first: JointEndpoint;
+  second: JointEndpoint;
+  zeroTransforms: Map<number, Transform>;
+}
+
 interface SavedGridDocument {
   size: { x: number; y: number; z: number };
   materials: VoxelMaterialDefinition[];
@@ -53,6 +66,29 @@ function createEditorShell(): HTMLElement {
           <section class="assembly-parts-section">
             <div class="assembly-section-heading"><h3>Assembly parts</h3><span>Grid snapped</span></div>
             <div id="assembly-parts-list" class="assembly-parts-list"><p class="assembly-empty">No parts added yet</p></div>
+          </section>
+          <section class="assembly-joint-section">
+            <div class="assembly-section-heading"><h3>Joint connection</h3><span>Two parts</span></div>
+            <label class="assembly-joint-field">Joint type
+              <select id="assembly-joint-kind"><option value="rotation">Rotation</option><option value="slide">Slide</option></select>
+            </label>
+            <div class="assembly-joint-endpoints">
+              <fieldset>
+                <legend>Object A axis</legend>
+                <label>Object <select id="joint-part-a"></select></label>
+                <div class="assembly-joint-origin"><label>Origin X<input data-joint="a-x" type="number" step="0.5" value="0"></label><label>Y<input data-joint="a-y" type="number" step="0.5" value="0"></label><label>Z<input data-joint="a-z" type="number" step="0.5" value="0"></label></div>
+                <label>Positive direction <select id="joint-direction-a"><option value="x">+X</option><option value="-x">−X</option><option value="y">+Y</option><option value="-y">−Y</option><option value="z">+Z</option><option value="-z">−Z</option></select></label>
+              </fieldset>
+              <fieldset>
+                <legend>Object B axis</legend>
+                <label>Object <select id="joint-part-b"></select></label>
+                <div class="assembly-joint-origin"><label>Origin X<input data-joint="b-x" type="number" step="0.5" value="0"></label><label>Y<input data-joint="b-y" type="number" step="0.5" value="0"></label><label>Z<input data-joint="b-z" type="number" step="0.5" value="0"></label></div>
+                <label>Positive direction <select id="joint-direction-b"><option value="x">+X</option><option value="-x">−X</option><option value="y">+Y</option><option value="-y">−Y</option><option value="z">+Z</option><option value="-z">−Z</option></select></label>
+              </fieldset>
+            </div>
+            <button id="assembly-joint-create" type="button" disabled>Connect at current zero pose</button>
+            <p class="assembly-transform-hint">The current relative position and rotation become the zero pose. Axis origins and positive directions are defined independently in each object's local coordinates.</p>
+            <div id="assembly-joint-summary" class="assembly-joint-summary">Add at least two parts to define a joint.</div>
           </section>
           <section class="assembly-transform-section">
             <div class="assembly-section-heading"><h3>Part transform</h3><span id="assembly-selected-name">No selection</span></div>
@@ -145,6 +181,21 @@ export function createPartHighlight(
   return group;
 }
 
+export function jointAxisDirection(value: string): THREE.Vector3 {
+  const directions: Record<string, [number, number, number]> = {
+    x: [1, 0, 0],
+    "-x": [-1, 0, 0],
+    y: [0, 1, 0],
+    "-y": [0, -1, 0],
+    z: [0, 0, 1],
+    "-z": [0, 0, -1],
+  };
+  const direction = directions[value];
+  if (!direction)
+    throw new RangeError(`Unsupported joint axis direction: ${value}`);
+  return new THREE.Vector3(...direction);
+}
+
 function disposeObject(root: THREE.Object3D): void {
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments))
@@ -203,6 +254,8 @@ export class VoxelAssemblyEditor {
   private nextPartId = 1;
   private mesh: THREE.Mesh | null = null;
   private selectedHighlight: THREE.Group | null = null;
+  private readonly jointHelpers = new THREE.Group();
+  private joint: AssemblyJoint | null = null;
   private animationFrame = 0;
   private isOpen = false;
 
@@ -226,6 +279,7 @@ export class VoxelAssemblyEditor {
       targetRange: { min: -128, max: 128 },
     });
 
+    this.scene.add(this.jointHelpers);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x69717c, 2));
     const light = new THREE.DirectionalLight(0xffffff, 2.2);
     light.position.set(-20, -24, 30);
@@ -252,6 +306,21 @@ export class VoxelAssemblyEditor {
       .querySelectorAll<HTMLInputElement>("[data-transform]")
       .forEach((input) => {
         input.addEventListener("change", () => this.updateSelectedTransform());
+      });
+    this.root
+      .querySelector<HTMLButtonElement>("#assembly-joint-create")!
+      .addEventListener("click", () => this.createJoint());
+    this.root
+      .querySelectorAll<HTMLInputElement>("[data-joint]")
+      .forEach((input) => {
+        input.addEventListener("change", () => this.updateJointPreview());
+      });
+    this.root
+      .querySelectorAll<HTMLSelectElement>(
+        "#assembly-joint-kind, #joint-direction-a, #joint-direction-b, #joint-part-a, #joint-part-b",
+      )
+      .forEach((select) => {
+        select.addEventListener("change", () => this.updateJointPreview());
       });
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -380,6 +449,7 @@ export class VoxelAssemblyEditor {
       this.parts.push(part);
       this.selectPart(part.id);
       this.renderPartsList();
+      this.renderJointPartOptions();
       this.updateAssemblyMesh();
       this.setStatus(`Added ${item.name} to the assembly.`);
     } catch (error) {
@@ -509,7 +579,16 @@ export class VoxelAssemblyEditor {
         });
       if (this.parts.length) this.selectPart(this.parts.at(-1)!.id);
     }
+    if (
+      this.joint &&
+      (this.joint.first.partId === id || this.joint.second.partId === id)
+    ) {
+      this.joint = null;
+      this.root.querySelector("#assembly-joint-summary")!.textContent =
+        "Joint removed because one of its parts was removed.";
+    }
     this.renderPartsList();
+    this.renderJointPartOptions();
     this.updateAssemblyMesh();
     this.setStatus(`Removed ${part!.name}.`);
   }
@@ -526,6 +605,7 @@ export class VoxelAssemblyEditor {
       this.scene.add(this.mesh);
     }
     this.updateSelectedHighlight();
+    this.updateJointPreview();
     this.render();
   }
 
@@ -542,6 +622,142 @@ export class VoxelAssemblyEditor {
       selected.placement.transform,
     );
     this.scene.add(this.selectedHighlight);
+  }
+
+  private renderJointPartOptions(): void {
+    const selects = [
+      this.root.querySelector<HTMLSelectElement>("#joint-part-a")!,
+      this.root.querySelector<HTMLSelectElement>("#joint-part-b")!,
+    ];
+    for (const [index, select] of selects.entries()) {
+      const previous = select.value;
+      select.replaceChildren();
+      for (const part of this.parts) {
+        const option = document.createElement("option");
+        option.value = String(part.id);
+        option.textContent = part.name;
+        select.append(option);
+      }
+      if (this.parts.some((part) => String(part.id) === previous)) {
+        select.value = previous;
+      } else if (this.parts[index]) {
+        select.value = String(this.parts[index]!.id);
+      }
+      if (index === 1 && select.value === selects[0]!.value && this.parts[1]) {
+        select.value = String(this.parts[1]!.id);
+      }
+      select.disabled = this.parts.length < 2;
+    }
+    this.root.querySelector<HTMLButtonElement>(
+      "#assembly-joint-create",
+    )!.disabled = this.parts.length < 2;
+    this.updateJointPreview();
+  }
+
+  private readJointEndpoint(which: "a" | "b"): JointEndpoint | null {
+    const partId = Number(
+      this.root.querySelector<HTMLSelectElement>(`#joint-part-${which}`)!.value,
+    );
+    if (!this.parts.some((part) => part.id === partId)) return null;
+    const value = (axis: string) =>
+      Number(
+        this.root.querySelector<HTMLInputElement>(
+          `[data-joint="${which}-${axis}"]`,
+        )!.value,
+      );
+    const direction = this.root.querySelector<HTMLSelectElement>(
+      `#joint-direction-${which}`,
+    )!.value;
+    const vector = jointAxisDirection(direction);
+    const origin = new THREE.Vector3(value("x"), value("y"), value("z"));
+    if (![origin.x, origin.y, origin.z].every(Number.isFinite)) return null;
+    return { partId, origin, direction: vector };
+  }
+
+  private createJoint(): void {
+    const first = this.readJointEndpoint("a");
+    const second = this.readJointEndpoint("b");
+    if (!first || !second || first.partId === second.partId) {
+      this.setStatus("Choose two different objects for the joint.");
+      return;
+    }
+    this.joint = {
+      kind: this.root.querySelector<HTMLSelectElement>("#assembly-joint-kind")!
+        .value as "rotation" | "slide",
+      first,
+      second,
+      zeroTransforms: new Map(
+        this.parts.map((part) => [part.id, part.placement.transform]),
+      ),
+    };
+    this.updateJointPreview();
+    this.setStatus(
+      "Joint connected. Current object relationship is recorded as the zero pose.",
+    );
+  }
+
+  private updateJointPreview(): void {
+    for (const child of [...this.jointHelpers.children]) {
+      this.jointHelpers.remove(child);
+      disposeObject(child);
+    }
+    const first = this.readJointEndpoint("a");
+    const second = this.readJointEndpoint("b");
+    const summary = this.root.querySelector<HTMLElement>(
+      "#assembly-joint-summary",
+    )!;
+    if (!first || !second || first.partId === second.partId) {
+      summary.textContent =
+        this.parts.length < 2
+          ? "Add at least two parts to define a joint."
+          : "Select two different objects.";
+      return;
+    }
+    const endpoints = [first, second];
+    const colors = [0x42d9ff, 0xffb347];
+    endpoints.forEach((endpoint, index) => {
+      const part = this.parts.find(
+        (candidate) => candidate.id === endpoint.partId,
+      )!;
+      const transform = part.placement.transform;
+      const group = new THREE.Group();
+      group.position.set(
+        transform.position.x,
+        transform.position.y,
+        transform.position.z,
+      );
+      group.quaternion.set(
+        transform.rotation.x,
+        transform.rotation.y,
+        transform.rotation.z,
+        transform.rotation.w,
+      );
+      group.scale.set(transform.scale.x, transform.scale.y, transform.scale.z);
+      const direction = endpoint.direction.clone();
+      const arrow = new THREE.ArrowHelper(
+        direction,
+        endpoint.origin,
+        6,
+        colors[index],
+        1.1,
+        0.65,
+      );
+      group.add(arrow);
+      const origin = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 12, 8),
+        new THREE.MeshBasicMaterial({ color: colors[index] }),
+      );
+      origin.position.copy(endpoint.origin);
+      group.add(origin);
+      this.jointHelpers.add(group);
+    });
+    const kind = this.root.querySelector<HTMLSelectElement>(
+      "#assembly-joint-kind",
+    )!.value;
+    const zeroState = this.joint
+      ? ` · zero pose captured (${this.joint.zeroTransforms.size} object transforms)`
+      : " · not connected yet";
+    summary.textContent = `${kind === "rotation" ? "Rotation" : "Slide"} joint · ${kind === "rotation" ? "0°" : "0 blocks"} = current pose · A: ${first.direction.toArray().join(",")} · B: ${second.direction.toArray().join(",")} · cyan = A / orange = B · arrows show positive direction${zeroState}`;
   }
 
   private resize(): void {

@@ -4,6 +4,7 @@ import { test } from "vitest";
 import { VoxelGrid } from "@cubica/engine";
 import {
   createPartHighlight,
+  jointAxisDirection,
   parseGridDocument,
 } from "./voxel-assembly-editor";
 
@@ -64,4 +65,14 @@ test("creates a transformed fill and outline for the selected part", () => {
   assert.ok(fillMaterial instanceof THREE.MeshBasicMaterial);
   assert.equal(fillMaterial.color.getHex(), 0xffd45a);
   assert.equal(fillMaterial.transparent, true);
+});
+
+test("maps all six signed local joint axes to unit directions", () => {
+  assert.deepEqual(jointAxisDirection("x").toArray(), [1, 0, 0]);
+  assert.deepEqual(jointAxisDirection("-x").toArray(), [-1, 0, 0]);
+  assert.deepEqual(jointAxisDirection("y").toArray(), [0, 1, 0]);
+  assert.deepEqual(jointAxisDirection("-y").toArray(), [0, -1, 0]);
+  assert.deepEqual(jointAxisDirection("z").toArray(), [0, 0, 1]);
+  assert.deepEqual(jointAxisDirection("-z").toArray(), [0, 0, -1]);
+  assert.throws(() => jointAxisDirection("diagonal"), /Unsupported joint axis/);
 });
