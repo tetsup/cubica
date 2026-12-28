@@ -210,7 +210,6 @@ async function main(): Promise<void> {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...loadedScene.camera.target);
   controls.enableDamping = true;
-  controls.maxPolarAngle = Math.PI * 0.48;
   controls.minDistance = 18;
   controls.maxDistance = 115;
 

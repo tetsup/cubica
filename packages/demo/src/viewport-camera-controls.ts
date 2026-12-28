@@ -32,6 +32,9 @@ export class ViewportCameraControls {
       this.camera.position.distanceTo(this.controls.target),
       1,
     );
+    this.controls.minPolarAngle = 0.001;
+    this.controls.maxPolarAngle = Math.PI - 0.001;
+    this.camera.up.set(0, 0, 1);
     this.controls.addEventListener("change", () => this.syncFromCamera());
 
     this.root.className = "viewport-camera-controls";
@@ -121,18 +124,23 @@ export class ViewportCameraControls {
       this.controls.target[key] = value;
       this.controls.update();
     } else {
-      if (key === "theta" || key === "phi") {
-        this.camera.up.set(0, 0, 1);
-        this.controls.minPolarAngle = 0.001;
-        this.controls.maxPolarAngle = Math.PI - 0.001;
-      }
       const offset = this.camera.position.clone().sub(this.controls.target);
-      const spherical = new THREE.Spherical().setFromVector3(offset);
-      if (key === "theta") spherical.theta = THREE.MathUtils.degToRad(value);
-      if (key === "phi") spherical.phi = THREE.MathUtils.degToRad(90 - value);
-      if (key === "zoom")
-        spherical.radius = this.initialDistance * (100 / value);
-      offset.setFromSpherical(spherical);
+      const radius =
+        key === "zoom" ? this.initialDistance * (100 / value) : offset.length();
+      const theta =
+        key === "theta"
+          ? THREE.MathUtils.degToRad(value)
+          : Math.atan2(offset.y, offset.x);
+      const phi =
+        key === "phi"
+          ? THREE.MathUtils.degToRad(value)
+          : Math.atan2(offset.z, Math.hypot(offset.x, offset.y));
+      const horizontalRadius = radius * Math.cos(phi);
+      offset.set(
+        horizontalRadius * Math.cos(theta),
+        horizontalRadius * Math.sin(theta),
+        radius * Math.sin(phi),
+      );
       this.camera.position.copy(this.controls.target).add(offset);
       this.controls.update();
     }
@@ -141,25 +149,24 @@ export class ViewportCameraControls {
 
   private setDirection(direction: string): void {
     const distance = this.camera.position.distanceTo(this.controls.target);
-    const vectors: Record<string, THREE.Vector3> = {
-      "+X": new THREE.Vector3(1, 0, 0),
-      "-X": new THREE.Vector3(-1, 0, 0),
-      "+Y": new THREE.Vector3(0, 1, 0),
-      "-Y": new THREE.Vector3(0, -1, 0),
-      "+Z": new THREE.Vector3(0, 0, 1),
-      "-Z": new THREE.Vector3(0, 0, -1),
+    const directions: Record<string, { theta: number; phi: number }> = {
+      "+X": { theta: 0, phi: 0 },
+      "-X": { theta: Math.PI, phi: 0 },
+      "+Y": { theta: Math.PI / 2, phi: 0 },
+      "-Y": { theta: -Math.PI / 2, phi: 0 },
+      "+Z": { theta: 0, phi: Math.PI / 2 - 0.001 },
+      "-Z": { theta: 0, phi: -Math.PI / 2 + 0.001 },
     };
-    const vector = vectors[direction];
-    if (!vector) return;
-    this.controls.minPolarAngle = 0.001;
-    this.controls.maxPolarAngle = Math.PI - 0.001;
+    const angles = directions[direction];
+    if (!angles) return;
     this.camera.up.set(0, 0, 1);
-    if (direction === "+Z" || direction === "-Z")
-      this.camera.up.set(0, direction === "+Z" ? 1 : -1, 0);
-    this.camera.position
-      .copy(this.controls.target)
-      .addScaledVector(vector, distance);
-    this.camera.lookAt(this.controls.target);
+    const horizontalDistance = distance * Math.cos(angles.phi);
+    const offset = new THREE.Vector3(
+      horizontalDistance * Math.cos(angles.theta),
+      horizontalDistance * Math.sin(angles.theta),
+      distance * Math.sin(angles.phi),
+    );
+    this.camera.position.copy(this.controls.target).add(offset);
     this.controls.update();
     this.syncFromCamera();
   }
@@ -172,10 +179,13 @@ export class ViewportCameraControls {
 
   private syncFromCamera(): void {
     const offset = this.camera.position.clone().sub(this.controls.target);
-    const spherical = new THREE.Spherical().setFromVector3(offset);
-    const theta = (THREE.MathUtils.radToDeg(spherical.theta) + 360) % 360;
-    const phi = 90 - THREE.MathUtils.radToDeg(spherical.phi);
-    const zoom = (this.initialDistance / spherical.radius) * 100;
+    const radius = offset.length();
+    const theta =
+      (THREE.MathUtils.radToDeg(Math.atan2(offset.y, offset.x)) + 360) % 360;
+    const phi = THREE.MathUtils.radToDeg(
+      Math.atan2(offset.z, Math.hypot(offset.x, offset.y)),
+    );
+    const zoom = (this.initialDistance / radius) * 100;
     this.setInputValue("theta", Math.round(theta));
     this.setInputValue("phi", Math.round(THREE.MathUtils.clamp(phi, -89, 89)));
     this.setInputValue(
