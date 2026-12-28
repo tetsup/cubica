@@ -1649,16 +1649,21 @@ button {
   min-height: 0;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 320px;
+  overflow: hidden;
 }
 .voxel-assembly-preview {
-  min-height: 300px;
+  min-width: 0;
+  min-height: 0;
 }
 .voxel-assembly-tools {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   gap: 12px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 13px;
   border-left: 1px solid #394252;
   background: #252d39;
@@ -1812,16 +1817,19 @@ button {
     border-radius: 0;
   }
   .voxel-assembly-editor-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(230px, 1fr) auto;
-    overflow: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 42%) minmax(0, 1fr);
+    overflow: hidden;
   }
   .voxel-assembly-preview {
-    min-height: 240px;
+    min-height: 0;
   }
   .voxel-assembly-tools {
+    min-height: 0;
     gap: 9px;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     padding: 10px 12px;
     border-top: 1px solid #394252;
     border-left: 0;
