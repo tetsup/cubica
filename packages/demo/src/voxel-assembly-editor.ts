@@ -99,6 +99,64 @@ export function parseGridDocument(value: unknown): SavedGridDocument {
   return { size, materials, voxels };
 }
 
+export function createPartHighlight(
+  grid: VoxelGrid,
+  transform: Transform,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(
+    transform.position.x,
+    transform.position.y,
+    transform.position.z,
+  );
+  group.quaternion.set(
+    transform.rotation.x,
+    transform.rotation.y,
+    transform.rotation.z,
+    transform.rotation.w,
+  );
+  group.scale.set(transform.scale.x, transform.scale.y, transform.scale.z);
+
+  const fillMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffd45a,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const fill = createThreeMesh(grid.build(), () => fillMaterial);
+  fill.renderOrder = 2;
+  group.add(fill);
+
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(fill.geometry, 18),
+    new THREE.LineBasicMaterial({
+      color: 0xffd45a,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    }),
+  );
+  edges.renderOrder = 3;
+  group.add(edges);
+  return group;
+}
+
+function disposeObject(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments))
+      return;
+    object.geometry.dispose();
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    materials.forEach((material) => material.dispose());
+  });
+}
+
 function materialForId(
   _id: number,
   definition?: VoxelMaterialDefinition,
@@ -144,6 +202,7 @@ export class VoxelAssemblyEditor {
   private selectedPartId: number | null = null;
   private nextPartId = 1;
   private mesh: THREE.Mesh | null = null;
+  private selectedHighlight: THREE.Group | null = null;
   private animationFrame = 0;
   private isOpen = false;
 
@@ -365,6 +424,7 @@ export class VoxelAssemblyEditor {
     const part = this.parts.find((candidate) => candidate.id === id);
     if (!part) return;
     this.selectedPartId = id;
+    this.updateSelectedHighlight();
     this.renderPartsList();
     this.root.querySelector("#assembly-selected-name")!.textContent = part.name;
     const transform = part.placement.transform;
@@ -458,11 +518,7 @@ export class VoxelAssemblyEditor {
   private updateAssemblyMesh(): void {
     if (this.mesh) {
       this.scene.remove(this.mesh);
-      this.mesh.geometry.dispose();
-      const materials = Array.isArray(this.mesh.material)
-        ? this.mesh.material
-        : [this.mesh.material];
-      materials.forEach((material) => material.dispose());
+      disposeObject(this.mesh);
       this.mesh = null;
     }
     if (this.assembly.size) {
@@ -470,7 +526,23 @@ export class VoxelAssemblyEditor {
       this.mesh.castShadow = true;
       this.scene.add(this.mesh);
     }
+    this.updateSelectedHighlight();
     this.render();
+  }
+
+  private updateSelectedHighlight(): void {
+    if (this.selectedHighlight) {
+      this.scene.remove(this.selectedHighlight);
+      disposeObject(this.selectedHighlight);
+      this.selectedHighlight = null;
+    }
+    const selected = this.parts.find((part) => part.id === this.selectedPartId);
+    if (!selected) return;
+    this.selectedHighlight = createPartHighlight(
+      selected.grid,
+      selected.placement.transform,
+    );
+    this.scene.add(this.selectedHighlight);
   }
 
   private resize(): void {
