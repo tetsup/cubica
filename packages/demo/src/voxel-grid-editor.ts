@@ -186,7 +186,6 @@ export class VoxelGridEditor {
     this.controls.enableDamping = true;
     this.controls.minDistance = 13;
     this.controls.maxDistance = 55;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
     this.cameraControls = new ViewportCameraControls({
       container: this.preview,
       camera: this.camera,
