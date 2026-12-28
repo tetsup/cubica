@@ -1599,3 +1599,235 @@ button {
     height: 36px;
   }
 }
+
+/* VoxelAssembly editor */
+.voxel-assembly-editor[hidden] {
+  display: none;
+}
+.voxel-assembly-editor {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #090d14d9;
+}
+.voxel-assembly-editor-panel {
+  display: flex;
+  width: min(1180px, 100%);
+  height: min(800px, 100%);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #465164;
+  border-radius: 12px;
+  background: #202630;
+  box-shadow: 0 24px 80px #0008;
+}
+.voxel-assembly-editor-header {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  border-bottom: 1px solid #394252;
+}
+.voxel-assembly-editor-header h2 {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+.voxel-assembly-editor-header h2 small {
+  margin-left: 8px;
+  color: #9ba7b8;
+  font-size: 11px;
+  font-weight: 500;
+}
+.voxel-assembly-editor-body {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.voxel-assembly-preview {
+  min-height: 300px;
+}
+.voxel-assembly-tools {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  padding: 13px;
+  border-left: 1px solid #394252;
+  background: #252d39;
+}
+.assembly-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.assembly-section-heading h3 {
+  margin: 0;
+  color: #e4eaf1;
+  font-size: 12px;
+}
+.assembly-section-heading > span {
+  color: #96a4b6;
+  font-size: 9px;
+}
+#assembly-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid #485568;
+  border-radius: 6px;
+  background: #171e28;
+  color: #f1f4f8;
+  font: inherit;
+  font-size: 11px;
+}
+.assembly-search-results,
+.assembly-parts-list {
+  display: grid;
+  max-height: 150px;
+  gap: 5px;
+  overflow: auto;
+  margin-top: 7px;
+}
+.assembly-catalog-item,
+.assembly-part-item {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px 4px 9px;
+  border: 1px solid #3c485a;
+  border-radius: 6px;
+  background: #1c2430;
+  color: #dce4ed;
+  font-size: 10px;
+}
+.assembly-catalog-item > span,
+.assembly-part-select {
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.assembly-catalog-item button,
+.assembly-part-select,
+.assembly-part-remove {
+  min-height: 27px;
+  border: 1px solid #465164;
+  border-radius: 5px;
+  background: #303a49;
+  color: #e5ebf2;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.assembly-catalog-item button {
+  flex: 0 0 auto;
+  padding: 0 8px;
+  border-color: #81996b;
+  background: #536b48;
+}
+.assembly-part-item.selected {
+  border-color: #81996b;
+  background: #344331;
+}
+.assembly-part-select {
+  flex: 1;
+  padding: 0 5px;
+  border-color: transparent;
+  background: transparent;
+}
+.assembly-part-remove {
+  width: 28px;
+  flex: 0 0 28px;
+  font-size: 16px;
+}
+.assembly-empty {
+  margin: 4px 0;
+  color: #98a6b8;
+  font-size: 10px;
+}
+.assembly-transform-section {
+  padding-top: 9px;
+  border-top: 1px solid #3c4657;
+}
+.assembly-transform-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.assembly-transform-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #bdc8d6;
+  font-size: 9px;
+}
+.assembly-transform-fields input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 5px;
+  border: 1px solid #485568;
+  border-radius: 5px;
+  background: #171e28;
+  color: #f1f4f8;
+  font: inherit;
+  font-size: 11px;
+}
+.assembly-transform-fields input:disabled {
+  opacity: 0.45;
+}
+.assembly-transform-hint,
+.assembly-editor-status {
+  margin: 7px 0 0;
+  color: #98a6b8;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.assembly-editor-status {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #3c4657;
+}
+@media (max-width: 700px) {
+  .voxel-assembly-editor {
+    padding: 0;
+  }
+  .voxel-assembly-editor-panel {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+  .voxel-assembly-editor-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(230px, 1fr) auto;
+    overflow: auto;
+  }
+  .voxel-assembly-preview {
+    min-height: 240px;
+  }
+  .voxel-assembly-tools {
+    gap: 9px;
+    overflow: visible;
+    padding: 10px 12px;
+    border-top: 1px solid #394252;
+    border-left: 0;
+  }
+  .assembly-search-results,
+  .assembly-parts-list {
+    max-height: 100px;
+  }
+}
