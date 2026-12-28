@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { test } from "vitest";
-import { parseGridDocument } from "./voxel-assembly-editor";
+import { VoxelGrid } from "@cubica/engine";
+import {
+  createPartHighlight,
+  parseGridDocument,
+} from "./voxel-assembly-editor";
 
 const validDocument = {
   size: { x: 2, y: 2, z: 1 },
@@ -31,4 +36,32 @@ test("rejects voxel arrays with an incorrect volume or invalid material IDs", ()
     () => parseGridDocument({ ...validDocument, voxels: [1, 0, -1, 0] }),
     /data is invalid/,
   );
+});
+
+test("creates a transformed fill and outline for the selected part", () => {
+  const grid = new VoxelGrid({ x: 1, y: 2, z: 3 });
+  grid.set(0, 0, 0, 1);
+  const transform = {
+    position: { x: 4, y: -2, z: 7 },
+    rotation: {
+      x: 0,
+      y: 0,
+      z: Math.sin(Math.PI / 4),
+      w: Math.cos(Math.PI / 4),
+    },
+    scale: { x: 1, y: 1, z: 1 },
+  };
+  const highlight = createPartHighlight(grid, transform);
+
+  assert.equal(highlight.children.length, 2);
+  assert.deepEqual(highlight.position.toArray(), [4, -2, 7]);
+  assert.ok(highlight.children[0] instanceof THREE.Mesh);
+  assert.ok(highlight.children[1] instanceof THREE.LineSegments);
+  const fill = highlight.children[0] as THREE.Mesh;
+  const fillMaterial = Array.isArray(fill.material)
+    ? fill.material[0]
+    : fill.material;
+  assert.ok(fillMaterial instanceof THREE.MeshBasicMaterial);
+  assert.equal(fillMaterial.color.getHex(), 0xffd45a);
+  assert.equal(fillMaterial.transparent, true);
 });
