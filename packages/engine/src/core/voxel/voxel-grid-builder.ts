@@ -1,5 +1,6 @@
 import { createVoxelMesh, type VoxelMesh } from "./voxel-mesh.ts";
 import { VoxelGrid } from "./voxel-grid.ts";
+import type { VoxelMaterialDefinition } from "./voxel-material.ts";
 
 type Face = { readonly axis: 0 | 1 | 2; readonly sign: -1 | 1 };
 
@@ -19,6 +20,7 @@ export function buildVoxelGrid(grid: VoxelGrid): VoxelMesh {
   const materialIds: number[] = [];
   const indices: number[] = [];
   const dimensions = [size.x, size.y, size.z];
+  const materials = grid.materialsView;
   const read = (x: number, y: number, z: number): number =>
     x < 0 || y < 0 || z < 0 || x >= size.x || y >= size.y || z >= size.z
       ? 0
@@ -46,9 +48,14 @@ export function buildVoxelGrid(grid: VoxelGrid): VoxelMesh {
           const material = read(x, y, z);
           const neighbor = [...cell];
           neighbor[axis] = slice + face.sign;
+          const neighborMaterial = read(
+            neighbor[0]!,
+            neighbor[1]!,
+            neighbor[2]!,
+          );
           if (
             material !== 0 &&
-            read(neighbor[0]!, neighbor[1]!, neighbor[2]!) === 0
+            shouldRenderFace(materials, material, neighborMaterial)
           ) {
             mask[u + uSize * v] = material;
           }
@@ -126,4 +133,18 @@ export function buildVoxelGrid(grid: VoxelGrid): VoxelMesh {
     indices,
     grid.materialsView,
   );
+}
+
+function shouldRenderFace(
+  materials: ReadonlyMap<number, VoxelMaterialDefinition>,
+  materialId: number,
+  neighborMaterialId: number,
+): boolean {
+  if (neighborMaterialId === 0) return true;
+  if (materialId === neighborMaterialId) return false;
+  const material = materials.get(materialId);
+  const neighbor = materials.get(neighborMaterialId);
+  const materialIsTransparent = material?.render.mode === "transparent";
+  const neighborIsTransparent = neighbor?.render.mode === "transparent";
+  return materialIsTransparent || neighborIsTransparent;
 }

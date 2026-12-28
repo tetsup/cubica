@@ -28,3 +28,4 @@ export * from "./core/scene/scene-loader.ts";
 export * from "./core/object/character.ts";
 export * from "./core/behavior-runtime.ts";
 export * from "./core/character-action-queue.ts";
+export * from "./core/voxel/voxel-grid-editing.ts";
