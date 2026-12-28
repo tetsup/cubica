@@ -1831,3 +1831,76 @@ button {
     max-height: 100px;
   }
 }
+
+.assembly-joint-section {
+  padding-top: 9px;
+  border-top: 1px solid #3c4657;
+}
+.assembly-joint-field,
+.assembly-joint-endpoints label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #bdc8d6;
+  font-size: 9px;
+}
+.assembly-joint-section select,
+.assembly-joint-section input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 5px;
+  border: 1px solid #485568;
+  border-radius: 5px;
+  background: #171e28;
+  color: #f1f4f8;
+  font: inherit;
+  font-size: 10px;
+}
+.assembly-joint-endpoints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+.assembly-joint-endpoints fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid #465164;
+  border-radius: 6px;
+}
+.assembly-joint-endpoints legend {
+  padding: 0 4px;
+  color: #e4eaf1;
+  font-size: 9px;
+}
+.assembly-joint-origin {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.assembly-joint-section > button {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 8px;
+  border: 1px solid #81996b;
+  border-radius: 5px;
+  background: #536b48;
+  color: #fff;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.assembly-joint-section > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.assembly-joint-summary {
+  margin-top: 6px;
+  color: #a9b8ca;
+  font-size: 9px;
+  line-height: 1.5;
+}
