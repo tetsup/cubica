@@ -316,6 +316,9 @@ async function main(): Promise<void> {
   const editorPaletteGrid = document.querySelector<HTMLElement>(
     "#editor-palette-grid",
   );
+  const palettePreviewName = document.querySelector<HTMLElement>(
+    "#palette-preview-name",
+  );
   const currentBlockButton = document.querySelector<HTMLButtonElement>(
     "#editor-current-block",
   );
@@ -591,6 +594,10 @@ async function main(): Promise<void> {
         button.setAttribute("aria-pressed", String(active));
       });
   };
+  let pendingTouchMaterialId: number | null = null;
+  const setPalettePreview = (name: string) => {
+    if (palettePreviewName) palettePreviewName.textContent = name;
+  };
   const initialPaletteCategory = editorPaletteDocument.entries.find(
     (entry): entry is Extract<PaletteEntry, { type: "category" }> =>
       entry.type === "category",
@@ -619,38 +626,41 @@ async function main(): Promise<void> {
       const icon = document.createElement("i");
       icon.setAttribute("aria-hidden", "true");
       button.append(icon);
-      let tooltipVisible = false;
       let lastPointerType = "mouse";
       button.addEventListener("pointerdown", (event) => {
         lastPointerType = event.pointerType;
       });
       button.addEventListener("pointerenter", (event) => {
-        if (event.pointerType === "mouse") button.classList.add("show-tooltip");
+        if (event.pointerType === "mouse") setPalettePreview(entry.name);
       });
-      button.addEventListener("pointerleave", () =>
-        button.classList.remove("show-tooltip"),
-      );
+      button.addEventListener("focus", () => setPalettePreview(entry.name));
       button.addEventListener("click", (event) => {
-        if (
-          event.detail === 0 ||
-          lastPointerType === "mouse" ||
-          lastPointerType === "pen"
-        ) {
-          setSelectedMaterial(entry.materialId);
-          closePaletteDialog();
-          return;
-        }
-        if (!tooltipVisible) {
-          tooltipVisible = true;
-          button.classList.add("show-tooltip");
+        if (lastPointerType === "touch" && event.detail > 0) {
+          if (pendingTouchMaterialId === entry.materialId) {
+            setSelectedMaterial(entry.materialId);
+            pendingTouchMaterialId = null;
+            closePaletteDialog();
+          } else {
+            pendingTouchMaterialId = entry.materialId;
+            setPalettePreview(entry.name);
+            editorPaletteGrid
+              ?.querySelectorAll(".palette-icon-item.preview")
+              .forEach((item) => item.classList.remove("preview"));
+            button.classList.add("preview");
+          }
           return;
         }
         setSelectedMaterial(entry.materialId);
+        pendingTouchMaterialId = null;
         closePaletteDialog();
       });
       editorPaletteGrid.append(button);
     }
     setSelectedMaterial(selectedMaterialId);
+    pendingTouchMaterialId = null;
+    setPalettePreview(
+      paletteLabels[selectedMaterialId] ?? `Block ${selectedMaterialId}`,
+    );
   };
   const renderPaletteTree = () => {
     if (!editorPaletteTree) return;
@@ -695,11 +705,15 @@ async function main(): Promise<void> {
   const openPaletteDialog = () => {
     if (!editorPaletteDialog) return;
     editorPaletteDialog.hidden = false;
+    pendingTouchMaterialId = null;
     activePaletteCategory =
       initialPaletteCategory?.children ?? editorPaletteDocument.entries;
     activePalettePath = initialPaletteCategory
       ? [{ id: initialPaletteCategory.id, name: initialPaletteCategory.name }]
       : [];
+    setPalettePreview(
+      paletteLabels[selectedMaterialId] ?? `Block ${selectedMaterialId}`,
+    );
     renderPaletteTree();
     renderPaletteGrid();
     document.querySelector<HTMLButtonElement>("#editor-palette-close")?.focus();
