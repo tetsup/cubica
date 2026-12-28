@@ -923,35 +923,71 @@ export class VoxelAssemblyEditor {
           : "Select different parent and rotating objects; check the axis angles.";
       return;
     }
-    const parentTransform = input.parent.placement.transform;
-    const parentMatrix = matrixFromTransform(parentTransform);
-    const pivot = input.pivot
-      .clone()
-      .applyMatrix4(matrixFromTransform(input.rotating.placement.transform));
+    const rotatingTransform = input.rotating.placement.transform;
+    const rotatingMatrix = matrixFromTransform(rotatingTransform);
+    const pivot = input.pivot.clone().applyMatrix4(rotatingMatrix);
+    const rotatingRotation = new THREE.Quaternion(
+      rotatingTransform.rotation.x,
+      rotatingTransform.rotation.y,
+      rotatingTransform.rotation.z,
+      rotatingTransform.rotation.w,
+    );
     const axis = input.axis
       .clone()
-      .applyQuaternion(
-        new THREE.Quaternion(
-          parentTransform.rotation.x,
-          parentTransform.rotation.y,
-          parentTransform.rotation.z,
-          parentTransform.rotation.w,
-        ),
-      );
-    const arrow = new THREE.ArrowHelper(
-      axis.normalize(),
-      pivot,
-      7,
-      0x42d9ff,
-      1.2,
-      0.7,
+      .applyQuaternion(rotatingRotation)
+      .normalize();
+
+    // Size the guide from the object's world-space diagonal so it remains
+    // conspicuous even when the edited part is much larger than a unit grid.
+    const dimensions = input.rotating.grid.size;
+    const scale = rotatingTransform.scale;
+    const objectDiagonal = Math.hypot(
+      dimensions.x * scale.x,
+      dimensions.y * scale.y,
+      dimensions.z * scale.z,
     );
+    const halfLength = Math.max(8, objectDiagonal * 1.25);
+    const axisColor = 0xff35c7;
+    const axisStart = pivot.clone().addScaledVector(axis, -halfLength);
+    const axisEnd = pivot.clone().addScaledVector(axis, halfLength);
+    const axisLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([axisStart, axisEnd]),
+      new THREE.LineBasicMaterial({
+        color: axisColor,
+        depthTest: false,
+        transparent: true,
+        opacity: 0.95,
+      }),
+    );
+    axisLine.renderOrder = 1000;
+    this.jointHelpers.add(axisLine);
+
+    // ArrowHelper marks the positive direction; the line itself extends both ways.
+    const arrow = new THREE.ArrowHelper(
+      axis,
+      pivot,
+      halfLength,
+      axisColor,
+      Math.max(1.8, halfLength * 0.12),
+      Math.max(1.1, halfLength * 0.075),
+    );
+    arrow.renderOrder = 1001;
+    for (const material of [arrow.line.material, arrow.cone.material]) {
+      for (const item of Array.isArray(material) ? material : [material]) {
+        item.depthTest = false;
+      }
+    }
     this.jointHelpers.add(arrow);
+
     const marker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 12, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffb347 }),
+      new THREE.SphereGeometry(0.3, 16, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        depthTest: false,
+      }),
     );
     marker.position.copy(pivot);
+    marker.renderOrder = 1002;
     this.jointHelpers.add(marker);
     const angle =
       this.root.querySelector<HTMLInputElement>("#joint-angle")!.value;
@@ -960,7 +996,7 @@ export class VoxelAssemblyEditor {
       .map((value) => value.toFixed(1))
       .join(
         ", ",
-      )} local · axis azimuth ${this.root.querySelector<HTMLInputElement>("#joint-azimuth")!.value}° / elevation ${this.root.querySelector<HTMLInputElement>("#joint-elevation")!.value}° · ${this.joint ? `captured zero pose; ${angle}°` : "preview only; capture to enable simulation"} · cyan arrow = positive axis · positive angle follows right-hand rule`;
+      )} local · axis azimuth ${this.root.querySelector<HTMLInputElement>("#joint-azimuth")!.value}° / elevation ${this.root.querySelector<HTMLInputElement>("#joint-elevation")!.value}° · ${this.joint ? `captured zero pose; ${angle}°` : "preview only; capture to enable simulation"} · magenta line = rotation axis (extends beyond object) · arrow = positive direction · white marker = pivot · positive angle follows right-hand rule`;
   }
 
   private resize(): void {
