@@ -145,3 +145,15 @@ only. The current editor supports single and held continuous placement of unit
 blocks, swipe erasing of both starter and editor-placed voxels, and live
 collision updates. Region tools, flood fill, conflict handling, chunk YAML
 serialization, and persistent storage are not implemented yet.
+
+### VoxelGrid asset editor
+
+The **VoxelGrid Editor** toolbar action opens a standalone 16 × 16 × 16 asset
+editor. Shape mode starts with a one-voxel-thick hollow cuboid; its dimensions
+and origin can be changed, and additional solid cuboids can be added or cut
+away. Surface mode paints a selected occupied cell with one material shared by
+all six directions. Paint supports color, opacity, and emission. The preview
+rebuilds its cached mesh after edits and exports the resulting grid document as
+YAML for use in an object asset. Opaque-to-opaque internal faces are culled;
+boundaries involving transparent materials retain both sides so geometry
+behind glass remains visible.
