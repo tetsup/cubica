@@ -12,6 +12,7 @@ import {
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
 import { VoxelGridEditor } from "./voxel-grid-editor.ts";
+import { ViewportCameraControls } from "./viewport-camera-controls.ts";
 import { parseEditorPalette, type PaletteEntry } from "./editor-palette.ts";
 import { combineMovementInput } from "./movement-input.ts";
 import { worker } from "./mocks/browser";
@@ -299,6 +300,13 @@ async function main(): Promise<void> {
   let gameMode: GameMode = loadedGame.settings.defaultMode;
   let cameraMode: CameraMode =
     gameMode === "edit" ? "overview" : loadedGame.settings.view.default;
+  const viewportCameraControls = new ViewportCameraControls({
+    container: viewport,
+    camera,
+    controls,
+    center: controls.target.clone(),
+    visible: () => gameMode === "edit" && cameraMode === "overview",
+  });
   const cameraModeButtons =
     document.querySelectorAll<HTMLButtonElement>("[data-camera-mode]");
   const gameModeToggle =
@@ -404,6 +412,9 @@ async function main(): Promise<void> {
     }
     if (hudMode) hudMode.textContent = `${gameMode.toUpperCase()} MODE`;
     if (hudView) hudView.textContent = cameraMode.toUpperCase();
+    viewportCameraControls.setVisible(
+      gameMode === "edit" && cameraMode === "overview",
+    );
     const saveProgressButton =
       document.querySelector<HTMLButtonElement>("#save-progress");
     if (saveProgressButton) saveProgressButton.disabled = gameMode !== "game";

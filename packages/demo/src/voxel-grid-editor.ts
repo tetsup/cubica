@@ -8,6 +8,7 @@ import {
   type VoxelMaterialDefinition,
 } from "@cubica/engine";
 import { createThreeMesh } from "@cubica/renderer";
+import { ViewportCameraControls } from "./viewport-camera-controls.ts";
 import { stringify } from "yaml";
 import {
   createDefaultVoxelPalette,
@@ -146,6 +147,7 @@ export class VoxelGridEditor {
     alpha: true,
   });
   private readonly controls: OrbitControls;
+  private readonly cameraControls: ViewportCameraControls;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private readonly selectionOverlay = new THREE.Group();
@@ -185,6 +187,13 @@ export class VoxelGridEditor {
     this.controls.minDistance = 13;
     this.controls.maxDistance = 55;
     this.controls.maxPolarAngle = Math.PI * 0.49;
+    this.cameraControls = new ViewportCameraControls({
+      container: this.preview,
+      camera: this.camera,
+      controls: this.controls,
+      center: new THREE.Vector3(0, 0, 0),
+      targetRange: { min: -16, max: 16 },
+    });
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x69717c, 2));
     const light = new THREE.DirectionalLight(0xffffff, 2.2);
