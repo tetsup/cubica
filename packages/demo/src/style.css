@@ -1936,3 +1936,11 @@ button {
   font-size: 9px;
   line-height: 1.5;
 }
+
+.assembly-joint-section :focus-visible {
+  outline: 2px solid #42d9ff;
+  outline-offset: 2px;
+}
+.assembly-joint-section [hidden] {
+  display: none;
+}

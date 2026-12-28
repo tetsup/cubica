@@ -4,8 +4,8 @@ import { test } from "vitest";
 import { VoxelGrid } from "@cubica/engine";
 import {
   createPartHighlight,
-  captureRotationJoint,
-  evaluateRotationJoint,
+  createAssemblyJointDefinition,
+  evaluateAssemblyJoint,
   parseGridDocument,
   rotationAxisFromAngles,
 } from "./voxel-assembly-editor";
@@ -84,73 +84,106 @@ test("converts azimuth and elevation into a normalized local rotation axis", () 
   assert.throws(() => rotationAxisFromAngles(0, 91), /elevation/);
 });
 
-test("keeps the rotating object's pivot fixed relative to its parent", () => {
+const identity = {
+  position: { x: 0, y: 0, z: 0 },
+  rotation: { x: 0, y: 0, z: 0, w: 1 },
+  scale: { x: 1, y: 1, z: 1 },
+};
+
+test("keeps the Part Transform as the zero pose for every joint type", () => {
+  const parent = { ...identity, position: { x: 5, y: 2, z: -1 } };
+  const child = { ...identity, position: { x: 8, y: 4, z: 3 } };
+  for (const type of ["fixed", "slide", "rotation"] as const) {
+    const joint = createAssemblyJointDefinition(1, 2, type, parent, child);
+    const result = evaluateAssemblyJoint(parent, joint, 0);
+    assert.ok(
+      new THREE.Vector3(
+        result.position.x,
+        result.position.y,
+        result.position.z,
+      ).distanceTo(
+        new THREE.Vector3(child.position.x, child.position.y, child.position.z),
+      ) < 1e-10,
+    );
+  }
+});
+
+test("slides along the configured child-local axis in the positive direction", () => {
   const parent = {
-    position: { x: 8, y: -3, z: 2 },
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    scale: { x: 1, y: 1, z: 1 },
+    ...identity,
+    rotation: {
+      x: 0,
+      y: 0,
+      z: Math.sin(Math.PI / 4),
+      w: Math.cos(Math.PI / 4),
+    },
   };
-  const rotating = {
-    position: { x: 9, y: -3, z: 2 },
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    scale: { x: 1, y: 1, z: 1 },
-  };
-  const pivotLocal = new THREE.Vector3(-1, 0, 0);
-  const joint = captureRotationJoint(
+  const child = { ...identity, position: { x: 2, y: 0, z: 0 } };
+  const joint = createAssemblyJointDefinition(
     1,
     2,
+    "slide",
     parent,
-    rotating,
-    pivotLocal,
+    child,
+    new THREE.Vector3(),
+    new THREE.Vector3(1, 0, 0),
+  );
+  const result = evaluateAssemblyJoint(parent, joint, 3);
+  assert.ok(Math.abs(result.position.x - 5) < 1e-10);
+  assert.ok(Math.abs(result.position.y) < 1e-10);
+});
+
+test("keeps the rotation pivot fixed relative to the parent and follows the right-hand rule", () => {
+  const parent = identity;
+  const child = { ...identity, position: { x: 1, y: 0, z: 0 } };
+  const pivot = new THREE.Vector3(-1, 0, 0);
+  const joint = createAssemblyJointDefinition(
+    1,
+    2,
+    "rotation",
+    parent,
+    child,
+    pivot,
     new THREE.Vector3(0, 0, 1),
   );
-  const atZero = evaluateRotationJoint(parent, joint, 0);
-  assert.ok(Math.abs(atZero.position.x - rotating.position.x) < 1e-10);
-  assert.ok(Math.abs(atZero.position.y - rotating.position.y) < 1e-10);
-  assert.ok(Math.abs(atZero.position.z - rotating.position.z) < 1e-10);
-
-  const atNinety = evaluateRotationJoint(parent, joint, 90);
-  const worldPivot = new THREE.Vector3(
-    atNinety.position.x,
-    atNinety.position.y,
-    atNinety.position.z,
+  const result = evaluateAssemblyJoint(parent, joint, 90);
+  assert.ok(Math.abs(result.position.x) < 1e-10);
+  assert.ok(Math.abs(result.position.y - 1) < 1e-10);
+  const pivotWorld = new THREE.Vector3(
+    result.position.x,
+    result.position.y,
+    result.position.z,
   ).add(
-    pivotLocal
+    pivot
       .clone()
       .applyQuaternion(
         new THREE.Quaternion(
-          atNinety.rotation.x,
-          atNinety.rotation.y,
-          atNinety.rotation.z,
-          atNinety.rotation.w,
+          result.rotation.x,
+          result.rotation.y,
+          result.rotation.z,
+          result.rotation.w,
         ),
       ),
   );
-  assert.ok(worldPivot.distanceTo(new THREE.Vector3(8, -3, 2)) < 1e-10);
-  assert.ok(Math.abs(atNinety.position.x - 8) < 1e-10);
-  assert.ok(Math.abs(atNinety.position.y - -2) < 1e-10);
+  assert.ok(pivotWorld.distanceTo(new THREE.Vector3(0, 0, 0)) < 1e-10);
 });
 
-test("uses the right-hand rule for positive rotation around the configured axis", () => {
-  const parent = {
-    position: { x: 0, y: 0, z: 0 },
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    scale: { x: 1, y: 1, z: 1 },
-  };
-  const rotating = {
-    position: { x: 1, y: 0, z: 0 },
-    rotation: { x: 0, y: 0, z: 0, w: 1 },
-    scale: { x: 1, y: 1, z: 1 },
-  };
-  const joint = captureRotationJoint(
-    1,
-    2,
-    parent,
-    rotating,
-    new THREE.Vector3(-1, 0, 0),
-    new THREE.Vector3(0, 0, 1),
+test("rejects joints that reference the same object or a zero-length axis", () => {
+  assert.throws(
+    () => createAssemblyJointDefinition(1, 1, "fixed", identity, identity),
+    /different objects/,
   );
-  const result = evaluateRotationJoint(parent, joint, 90);
-  assert.ok(Math.abs(result.position.x) < 1e-10);
-  assert.ok(Math.abs(result.position.y - 1) < 1e-10);
+  assert.throws(
+    () =>
+      createAssemblyJointDefinition(
+        1,
+        2,
+        "rotation",
+        identity,
+        identity,
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+      ),
+    /non-zero/,
+  );
 });
