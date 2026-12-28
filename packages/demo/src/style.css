@@ -1115,11 +1115,25 @@ button {
   font-size: 24px;
   cursor: pointer;
 }
-.voxel-grid-editor-body {
+.three-view-editor-body {
   display: grid;
   min-height: 0;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) var(--three-view-tools-width, 300px);
+  overflow: hidden;
+}
+.three-view-editor-tools {
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.voxel-grid-editor-body {
+  --three-view-tools-width: 300px;
 }
 .voxel-grid-preview {
   position: relative;
@@ -1306,13 +1320,12 @@ button {
     border: 0;
     border-radius: 0;
   }
-  .voxel-grid-editor-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(220px, 1fr) auto;
-    overflow: auto;
+  .three-view-editor-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 42%) minmax(0, 1fr);
   }
   .voxel-grid-preview {
-    min-height: 240px;
+    min-height: 0;
   }
   .voxel-grid-tools {
     gap: 10px;
@@ -1645,11 +1658,7 @@ button {
   font-weight: 500;
 }
 .voxel-assembly-editor-body {
-  display: grid;
-  min-height: 0;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  overflow: hidden;
+  --three-view-tools-width: 320px;
 }
 .voxel-assembly-preview {
   min-width: 0;
@@ -1657,13 +1666,8 @@ button {
 }
 .voxel-assembly-tools {
   display: flex;
-  min-width: 0;
-  min-height: 0;
   flex-direction: column;
   gap: 12px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 13px;
   border-left: 1px solid #394252;
   background: #252d39;
@@ -1698,9 +1702,7 @@ button {
 .assembly-search-results,
 .assembly-parts-list {
   display: grid;
-  max-height: 150px;
   gap: 5px;
-  overflow: auto;
   margin-top: 7px;
 }
 .assembly-catalog-item,
@@ -1818,25 +1820,15 @@ button {
   }
   .voxel-assembly-editor-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(180px, 42%) minmax(0, 1fr);
-    overflow: hidden;
   }
   .voxel-assembly-preview {
     min-height: 0;
   }
   .voxel-assembly-tools {
-    min-height: 0;
     gap: 9px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
     padding: 10px 12px;
     border-top: 1px solid #394252;
     border-left: 0;
-  }
-  .assembly-search-results,
-  .assembly-parts-list {
-    max-height: 100px;
   }
 }
 

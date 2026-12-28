@@ -51,11 +51,11 @@ function createEditorShell(): HTMLElement {
         <div><span class="eyebrow">ASSET EDITOR</span><h2 id="voxel-assembly-editor-title">VoxelAssembly Editor <small>Parts: <output id="assembly-part-count">0</output></small></h2></div>
         <button class="voxel-grid-close" type="button" aria-label="Close editor">×</button>
       </header>
-      <div class="voxel-assembly-editor-body">
+      <div class="voxel-assembly-editor-body three-view-editor-body">
         <div class="voxel-grid-preview voxel-assembly-preview" id="voxel-assembly-preview">
           <div class="voxel-grid-preview-hint">Drag to orbit · Pinch or wheel to zoom</div>
         </div>
-        <aside class="voxel-assembly-tools">
+        <aside class="voxel-assembly-tools three-view-editor-tools">
           <section class="assembly-catalog">
             <div class="assembly-section-heading"><h3>Add parts</h3><span id="assembly-catalog-count">Loading…</span></div>
             <input id="assembly-search" type="search" placeholder="Search saved VoxelGrids" autocomplete="off" aria-label="Search saved VoxelGrids">
@@ -830,7 +830,6 @@ export class VoxelAssemblyEditor {
       this.root
         .querySelector<HTMLSelectElement>("#joint-kind")!
         .focus({ preventScroll: true });
-      section.scrollIntoView({ block: "nearest" });
     }
   }
 
