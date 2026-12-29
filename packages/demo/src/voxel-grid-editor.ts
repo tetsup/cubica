@@ -65,11 +65,11 @@ function createEditorShell(): HTMLElement {
         </div>
         <button class="voxel-grid-close" type="button" aria-label="Close editor">×</button>
       </header>
-      <div class="voxel-grid-editor-body">
+      <div class="voxel-grid-editor-body three-view-editor-body">
         <div class="voxel-grid-preview" id="voxel-grid-preview">
           <div class="voxel-grid-preview-hint" id="voxel-grid-preview-hint">Shape: drag to orbit · Pinch or wheel to zoom</div>
         </div>
-        <aside class="voxel-grid-tools">
+        <aside class="voxel-grid-tools three-view-editor-tools">
           <div class="voxel-grid-tabs" role="group" aria-label="Editing mode">
             <button type="button" data-mode="shape" class="active" aria-pressed="true">Shape</button>
             <button type="button" data-mode="surface" aria-pressed="false">Surface</button>
