@@ -55,12 +55,40 @@ export type ObjectComponentDefinition =
   | SoundComponentDefinition
   | ParticleComponentDefinition;
 
+export interface ObjectParameterDefinition {
+  readonly type: "number" | "boolean" | "string";
+  readonly default: string | number | boolean;
+  readonly label?: string;
+  readonly description?: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly options?: readonly string[];
+}
+
+/** Material overrides are keyed by Part ID, then by material ID as a string. */
+export interface ObjectAppearanceVariantDefinition {
+  readonly name: string;
+  readonly materials: Readonly<
+    Record<string, Readonly<Record<string, string>>>
+  >;
+}
+
 export interface ObjectDefinitionDocument {
   readonly version: 1;
   readonly kind: "object-definition";
   readonly id: string;
   readonly name: string;
   readonly description?: string;
+  readonly category?: string;
+  readonly tags?: readonly string[];
+  readonly thumbnail?: string;
+  readonly defaultVariant?: string;
+  readonly variants?: Readonly<
+    Record<string, ObjectAppearanceVariantDefinition>
+  >;
+  /** User-facing values that can be changed per ObjectInstance without editing DML. */
+  readonly parameters?: Readonly<Record<string, ObjectParameterDefinition>>;
   readonly collision?: CollisionDefinition;
   /** Assembly is embedded by value; it does not link to external Part assets. */
   readonly assembly?: AssemblyDefinition;

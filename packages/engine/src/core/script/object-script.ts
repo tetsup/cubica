@@ -7,6 +7,7 @@ export type ScriptExpression =
   | Vector3Tuple
   | { readonly state: string }
   | { readonly property: string }
+  | { readonly parameter: string }
   | { readonly argument: string }
   | { readonly not: ScriptExpression }
   | { readonly equals: readonly [ScriptExpression, ScriptExpression] }
