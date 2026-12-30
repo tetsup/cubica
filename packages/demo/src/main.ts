@@ -13,6 +13,7 @@ import {
 import { createThreeMesh } from "@cubica/renderer";
 import { VoxelGridEditor } from "./voxel-grid-editor.ts";
 import { VoxelAssemblyEditor } from "./voxel-assembly-editor.ts";
+import { ObjectDefinitionEditor } from "./object-definition-editor.ts";
 import { ViewportCameraControls } from "./viewport-camera-controls.ts";
 import { parseEditorPalette, type PaletteEntry } from "./editor-palette.ts";
 import { combineMovementInput } from "./movement-input.ts";
@@ -2049,6 +2050,10 @@ async function main(): Promise<void> {
   );
   if (voxelAssemblyEditorButton)
     new VoxelAssemblyEditor(voxelAssemblyEditorButton);
+  const objectDefinitionEditorButton =
+    document.querySelector<HTMLButtonElement>("#open-object-definition-editor");
+  if (objectDefinitionEditorButton)
+    new ObjectDefinitionEditor(objectDefinitionEditorButton);
 
   animate();
 }

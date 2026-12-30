@@ -24,6 +24,45 @@ test("serves the game manifest as YAML", async () => {
   assert.match(body, /character: \.\.\/characters\/human/);
 });
 
+test("stores and serves ObjectDefinition package YAML", async () => {
+  const packageYaml = `version: 1
+kind: object-definition
+id: test-door
+name: Test Door
+assembly:
+  parts: {}
+  joints: {}
+parameters:
+  speed:
+    type: number
+    default: 1
+`;
+  const save = await fetch("http://cubica.test/api/object-definitions", {
+    method: "POST",
+    headers: { "Content-Type": "application/yaml" },
+    body: packageYaml,
+  });
+  assert.equal(save.status, 200);
+  assert.deepEqual(await save.json(), { id: "test-door", saved: true });
+
+  const list = await fetch("http://cubica.test/api/object-definitions");
+  assert.deepEqual(await list.json(), [{ id: "test-door", name: "Test Door" }]);
+
+  const loaded = await fetch(
+    "http://cubica.test/api/object-definitions/test-door",
+  );
+  assert.equal(loaded.status, 200);
+  assert.equal(await loaded.text(), packageYaml);
+});
+
+test("rejects incomplete ObjectDefinition package YAML", async () => {
+  const save = await fetch("http://cubica.test/api/object-definitions", {
+    method: "POST",
+    body: "kind: voxel-grid\nid: wrong\nname: Wrong\n",
+  });
+  assert.equal(save.status, 400);
+});
+
 test("serves the hierarchical editor palette as YAML", async () => {
   const response = await fetch("http://cubica.test/api/palettes/default");
   assert.equal(response.status, 200);
