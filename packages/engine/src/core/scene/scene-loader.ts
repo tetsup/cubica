@@ -132,6 +132,8 @@ type ChunkDocument = {
     id: string;
     asset: string;
     transform?: SerializedTransform;
+    variant?: string;
+    parameters?: Readonly<Record<string, string | number | boolean>>;
   }>;
 };
 
@@ -203,6 +205,8 @@ type SceneDocument = {
       id: string;
       asset: string;
       transform?: SerializedTransform;
+      variant?: string;
+      parameters?: Readonly<Record<string, string | number | boolean>>;
     }>;
     chunks?: string[];
   };
@@ -522,6 +526,7 @@ export class SceneLoader {
           assetUrl,
           await this.loadAsset(assetUrl, new Set()),
           toTransform(object.transform),
+          { variant: object.variant, parameters: object.parameters },
         );
       }),
     );
@@ -646,6 +651,7 @@ export class SceneLoader {
           assetUrl,
           await this.loadAsset(assetUrl, new Set()),
           toTransform(object.transform),
+          { variant: object.variant, parameters: object.parameters },
         );
       }),
     );
@@ -689,6 +695,10 @@ export class SceneLoader {
     assetUrl: string,
     source: LoadedAsset,
     transform: Transform,
+    options: {
+      variant?: string;
+      parameters?: Readonly<Record<string, string | number | boolean>>;
+    } = {},
   ): ObjectInstance[] {
     if (source.kind === "object") {
       const rig = new Rig();
@@ -709,8 +719,13 @@ export class SceneLoader {
       return [
         new ObjectInstance(
           id,
-          new ObjectDefinition(source.definition.id || assetUrl, rig),
+          new ObjectDefinition(
+            source.definition.id || assetUrl,
+            rig,
+            source.definition.metadata,
+          ),
           transform,
+          options,
         ),
       ];
     }
@@ -844,7 +859,7 @@ export class SceneLoader {
         "Object definitions must contain at least one Assembly part",
       );
     }
-    return new ObjectDefinition(asset.id, rig);
+    return new ObjectDefinition(asset.id, rig, asset);
   }
 
   private loadGrid(asset: GridAsset): VoxelAssembly {

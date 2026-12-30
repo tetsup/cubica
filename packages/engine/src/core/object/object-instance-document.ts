@@ -21,12 +21,16 @@ export interface ObjectInstanceDocument {
   readonly object: string;
   readonly placement: ObjectPlacementDefinition;
   readonly initialState?: Readonly<Record<string, ObjectPropertyValue>>;
+  readonly variant?: string;
+  readonly parameters?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface ObjectInstanceSaveData {
   readonly id: string;
   readonly transform: TransformDocument;
   readonly state: Readonly<Record<string, ObjectPropertyValue>>;
+  readonly variant?: string;
+  readonly parameters?: Readonly<Record<string, string | number | boolean>>;
   readonly componentState?: Readonly<
     Record<string, Readonly<Record<string, ObjectPropertyValue>>>
   >;

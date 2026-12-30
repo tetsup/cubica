@@ -139,6 +139,74 @@ test("keeps multi-cell assets as one block object", async () => {
   );
 });
 
+test("loads ObjectDefinition package metadata and per-instance parameters", async () => {
+  const scene = `version: 1
+name: Package test
+camera: { position: [1, 1, 1], target: [0, 0, 0], fov: 50, near: 0.1, far: 100 }
+space:
+  objects:
+    - id: door-a
+      asset: /assets/door.yaml
+      variant: white
+      parameters: { speed: 2.5, automatic: false }
+`;
+  const door = `version: 1
+kind: object-definition
+id: automatic-door
+name: 自動扉
+description: パラメータで動作を調整できる扉
+category: fixtures
+tags: [door, automatic]
+defaultVariant: oak
+variants:
+  oak:
+    name: オーク
+    materials: { panel: { "1": "#805030" } }
+  white:
+    name: ホワイト
+    materials: { panel: { "1": "#eeeeee" } }
+parameters:
+  speed:
+    type: number
+    default: 1
+    min: 0.1
+    max: 3
+    step: 0.1
+    label: 開閉速度
+  automatic:
+    type: boolean
+    default: true
+assembly:
+  parts:
+    panel:
+      origin: [0, 0, 0]
+      grid:
+        size: [1, 1, 1]
+        materials: [{ id: 1, name: wood, render: { mode: opaque, color: "#805030" } }]
+        boxes: [{ from: [0, 0, 0], to: [1, 1, 1], material: 1 }]
+  joints: {}
+methods: { open: {} }
+scripts:
+  methods:
+    open:
+      - setPart: { part: panel, property: visible, value: true }
+`;
+  const loader = new SceneLoader(async (url) => {
+    if (url.endsWith("scene.yaml")) return response(scene);
+    if (url.endsWith("door.yaml")) return response(door);
+    return response("missing", 404);
+  });
+  const loaded = await loader.load("https://example.test/scene.yaml");
+  const instance = loaded.space.getObject("door-a");
+  assert.ok(instance);
+  assert.equal(instance.definition.name, "自動扉");
+  assert.equal(instance.definition.category, "fixtures");
+  assert.deepEqual(instance.definition.tags, ["door", "automatic"]);
+  assert.equal(instance.variant, "white");
+  assert.deepEqual(instance.parameters, { speed: 2.5, automatic: false });
+  assert.equal(instance.definition.metadata?.scripts?.methods?.open?.length, 1);
+});
+
 test("reports HTTP errors when a scene or asset cannot be loaded", async () => {
   const loader = new SceneLoader(async () => response("missing", 404));
   await assert.rejects(

@@ -47,6 +47,7 @@ const gameDocuments = new Map(
 );
 const saveDocuments = new Map<string, unknown>();
 const worldEditDocuments = new Map<string, unknown>();
+const objectDefinitionDocuments = new Map<string, string>();
 const voxelGridDocuments = new Map<
   string,
   { id: string; name: string; document: unknown }
@@ -62,6 +63,42 @@ function yamlResponse(content: string | undefined, path: string): Response {
 }
 
 export const handlers = [
+  http.get("*/api/object-definitions", () =>
+    HttpResponse.json(
+      [...objectDefinitionDocuments].map(([id, content]) => {
+        const name = /^name:\s*(.+)$/m.exec(content)?.[1]?.trim() ?? id;
+        return { id, name };
+      }),
+    ),
+  ),
+  http.get("*/api/object-definitions/:objectId", ({ params }) => {
+    const id = String(params.objectId);
+    return yamlResponse(
+      objectDefinitionDocuments.get(id),
+      `./object-definitions/${id}.yaml`,
+    );
+  }),
+  http.post("*/api/object-definitions", async ({ request }) => {
+    const content = await request.text();
+    if (!content.trim()) {
+      return HttpResponse.json(
+        { error: "Package YAML must not be empty" },
+        { status: 400 },
+      );
+    }
+    const kind = /^kind:\s*object-definition\s*$/m.test(content);
+    const id = /^id:\s*([a-zA-Z0-9][a-zA-Z0-9._-]*)\s*$/m.exec(content)?.[1];
+    const name = /^name:\s*.+$/m.test(content);
+    const assembly = /^assembly:\s*$/m.test(content);
+    if (!kind || !id || !name || !assembly) {
+      return HttpResponse.json(
+        { error: "Package YAML must declare kind, id, name, and assembly" },
+        { status: 400 },
+      );
+    }
+    objectDefinitionDocuments.set(id, content);
+    return HttpResponse.json({ id, saved: true });
+  }),
   http.get("*/api/voxel-grids", () =>
     HttpResponse.json(
       [...voxelGridDocuments.values()].map(({ id, name }) => ({ id, name })),
